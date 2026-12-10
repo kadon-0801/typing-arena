@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Typing Arena - Free Match Auto Join Edition</title>
+    <title>Typing Arena</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;700&family=Rajdhani:wght@500;700;900&display=swap" rel="stylesheet">
@@ -12,10 +12,24 @@
         .neon-blue { text-shadow: 0 0 8px rgba(56, 189, 248, 0.8), 0 0 20px rgba(56, 189, 248, 0.5); }
         .progress-transition { transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
         .bg-grid { background-image: linear-gradient(to right,#80808012 1px,transparent 1px),linear-gradient(to bottom,#80808012 1px,transparent 1px); background-size: 24px 24px; }
-        .countdown-anim { animation: zoomIn 0.5s ease-out; }
-        @keyframes zoomIn {
-            0% { transform: scale(2); opacity: 0; }
-            100% { transform: scale(1); opacity: 1; }
+        .miss-shake { animation: shake 0.15s ease-in-out; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .box-pop { animation: boxPop 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes boxPop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.15); border-color: #facc15; box-shadow: 0 0 20px rgba(250, 204, 21, 0.6); }
+            100% { transform: scale(1); }
+        }
+        .center-banner-anim { animation: bannerPop 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        @keyframes bannerPop {
+            0% { opacity: 0; transform: scale(0.7) translateY(10px); }
+            15% { opacity: 1; transform: scale(1.05) translateY(0); }
+            80% { opacity: 1; transform: scale(1) translateY(0); }
+            100% { opacity: 0; transform: scale(0.95) translateY(-10px); }
         }
     </style>
 </head>
@@ -23,8 +37,7 @@
 
     <!-- メインメニュー画面 -->
     <div id="menu-screen" class="w-full max-w-md p-8 bg-gray-900/90 border border-gray-800 rounded-2xl shadow-2xl backdrop-blur-md text-center z-10">
-        <h1 class="text-5xl font-black tracking-wider mb-1 bg-gradient-to-r from-blue-400 to-red-500 bg-clip-text text-transparent">TYPING ARENA</h1>
-        <p class="text-gray-400 text-xs mb-6 font-mono">Online Multiplayer Battle</p>
+        <h1 class="text-5xl font-black tracking-wider mb-6 bg-gradient-to-r from-blue-400 to-red-500 bg-clip-text text-transparent">TYPING ARENA</h1>
         
         <div class="space-y-4">
             <div>
@@ -35,6 +48,9 @@
             <div class="space-y-2 pt-2">
                 <button id="mode-1v1-btn" class="w-full py-3 bg-blue-600 hover:bg-blue-500 font-bold rounded-lg transition-all shadow-lg shadow-blue-500/20 text-sm">
                     ⚔️ 1vs1 対戦モード
+                </button>
+                <button id="mode-epic-btn" class="w-full py-3 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 font-black rounded-lg transition-all shadow-lg shadow-amber-500/20 text-sm tracking-wider">
+                    ✨ エピックモード (1vs1)
                 </button>
                 <button id="mode-party-btn" class="w-full py-3 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 font-black rounded-lg transition-all shadow-lg shadow-pink-500/20 text-sm tracking-wider">
                     🎉 パーティモード
@@ -50,11 +66,26 @@
     <!-- 1vs1 モード選択ダイアログ -->
     <div id="1v1-submodal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
         <div class="bg-gray-900 border-2 border-blue-500/50 p-6 rounded-2xl max-w-sm w-full text-center shadow-2xl">
-            <h3 class="text-2xl font-black mb-1 text-blue-400">1vs1 MODE</h3>
+            <h3 id="1v1-submodal-title" class="text-2xl font-black mb-1 text-blue-400">1vs1 MODE</h3>
             <p class="text-xs text-gray-400 mb-6 font-mono">対戦形式を選択してください</p>
             <div class="space-y-3">
                 <button onclick="select1v1Mode('code')" class="w-full py-3 bg-blue-600 hover:bg-blue-500 font-bold rounded-lg text-xs">🔑 コード入力対戦</button>
                 <button onclick="select1v1Mode('free')" class="w-full py-3 bg-purple-600 hover:bg-purple-500 font-bold rounded-lg text-xs">⚡ フリーマッチング (ランダム)</button>
+                <button id="1v1-npc-option-btn" onclick="select1v1Mode('npc')" class="hidden w-full py-3 bg-emerald-600 hover:bg-emerald-500 font-bold rounded-lg text-xs">🤖 NPCと対戦</button>
+            </div>
+            <button onclick="resetToMenu()" class="mt-6 text-xs text-gray-500 hover:text-gray-300 font-mono">キャンセル</button>
+        </div>
+    </div>
+
+    <!-- エピックモード選択ダイアログ -->
+    <div id="epic-submodal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="bg-gray-900 border-2 border-amber-500/50 p-6 rounded-2xl max-w-sm w-full text-center shadow-2xl">
+            <h3 class="text-2xl font-black mb-1 text-amber-400">EPIC MODE</h3>
+            <p class="text-xs text-gray-400 mb-6 font-mono">ルールを選択してください</p>
+            <div class="space-y-3">
+                <button onclick="selectEpicMode('item_panic')" class="w-full py-3.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 font-black rounded-lg text-xs shadow-lg shadow-amber-500/20">
+                    🎁 アイテムパニック
+                </button>
             </div>
             <button onclick="resetToMenu()" class="mt-6 text-xs text-gray-500 hover:text-gray-300 font-mono">キャンセル</button>
         </div>
@@ -67,14 +98,14 @@
             <p class="text-xs text-gray-400 mb-6 font-mono">対戦形式を選択してください</p>
             <div class="space-y-3">
                 <button onclick="startPartyMode('code')" class="w-full py-3 bg-blue-600 hover:bg-blue-500 font-bold rounded-lg text-xs">🔑 コードマッチング</button>
-                <button onclick="startPartyMode('free')" class="w-full py-3 bg-purple-600 hover:bg-purple-500 font-bold rounded-lg text-xs">⚡ フリーマッチング (ランダム)</button>
+                <button onclick="startPartyMode('free')" class="w-full py-3 bg-purple-600 hover:bg-purple-500 font-bold rounded-lg text-xs">⚡ フリーマッチング</button>
                 <button onclick="startPartyMode('cp')" class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 font-bold rounded-lg text-xs">🤖 CP対戦 (全員CP)</button>
             </div>
             <button onclick="resetToMenu()" class="mt-6 text-xs text-gray-500 hover:text-gray-300 font-mono">キャンセル</button>
         </div>
     </div>
 
-    <!-- パーティ：役割選択ダイアログ (コード/フリー共通) -->
+    <!-- パーティ：役割選択ダイアログ -->
     <div id="party-role-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
         <div class="bg-gray-900 border-2 border-pink-500/50 p-6 rounded-2xl max-w-sm w-full text-center shadow-2xl">
             <h3 id="party-role-title" class="text-2xl font-black mb-1 text-pink-400">MATCHING</h3>
@@ -104,7 +135,7 @@
     <div id="party-match-wait-modal" class="hidden fixed inset-0 z-[90] flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
         <div class="bg-gray-900 border-2 border-pink-500 p-8 rounded-3xl max-w-md w-full text-center shadow-2xl">
             <h3 class="text-2xl font-bold text-pink-400 mb-2">PARTY ROOM</h3>
-            <p id="party-room-code-badge" class="text-xs text-yellow-400 font-mono mb-4">ROOM CODE: ----</p>
+            <p id="party-room-code-badge" class="text-xs text-yellow-400 font-mono mb-4">ROOM: ----</p>
             <div class="text-5xl font-black text-yellow-400 font-mono mb-6" id="party-queue-timer">01:30</div>
             
             <div class="bg-gray-950 border border-gray-800 rounded-2xl p-4 mb-4">
@@ -115,7 +146,17 @@
                 <div id="party-member-list" class="space-y-2 text-left text-xs font-mono"></div>
             </div>
 
-            <button onclick="resetToMenu()" class="w-full py-3 bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold rounded-xl text-xs">退出・キャンセル</button>
+            <!-- 操作ボタン群 -->
+            <div class="space-y-2 mb-4">
+                <button id="party-ready-toggle-btn" onclick="togglePartyReady()" class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 font-black rounded-xl text-sm transition-all shadow-lg shadow-emerald-500/20">
+                    READY (準備完了)
+                </button>
+                <button id="party-host-start-btn" onclick="hostForceStartReady()" class="hidden w-full py-3 bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 font-black rounded-xl text-sm text-black transition-all shadow-lg shadow-yellow-500/20">
+                    ⚡ START (強制準備完了)
+                </button>
+            </div>
+
+            <button onclick="resetToMenu()" class="w-full py-2.5 bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold rounded-xl text-xs">退出・キャンセル</button>
         </div>
     </div>
 
@@ -124,7 +165,7 @@
         <div class="bg-gray-900 border-2 border-sky-500/50 p-8 rounded-3xl max-w-md w-full text-center">
             <h2 class="text-3xl font-bold mb-2 text-sky-400">SELECT DIFFICULTY</h2>
             <p class="text-xs font-mono text-gray-400 mb-6">NPCの難易度を選択してください</p>
-            <div class="space-y-3">
+            <div class="space-y-3" id="difficulty-btn-container">
                 <button onclick="selectDifficulty('easy')" class="w-full py-3 bg-green-600/20 hover:bg-green-600/40 border border-green-500 text-green-400 font-bold rounded-xl">簡単 (EASY)</button>
                 <button onclick="selectDifficulty('normal')" class="w-full py-3 bg-blue-600/20 hover:bg-blue-600/40 border border-blue-500 text-blue-400 font-bold rounded-xl">普通 (NORMAL)</button>
                 <button onclick="selectDifficulty('hard')" class="w-full py-3 bg-red-600/20 hover:bg-red-600/40 border border-red-500 text-red-400 font-bold rounded-xl">難しい (HARD)</button>
@@ -137,7 +178,7 @@
     <div id="rule-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
         <div class="bg-gray-900 border-2 border-blue-500/50 p-8 rounded-3xl max-w-lg w-full text-center">
             <h2 class="text-3xl font-bold mb-4 text-blue-400">BATTLE RULE</h2>
-            <p id="rule-desc-text" class="text-gray-300 text-sm mb-6">正解するとバーまたは円グラフのシェアが増加します！</p>
+            <p id="rule-desc-text" class="text-gray-300 text-sm mb-6">正解するとシェアが増加！タイピングミスするとシェアが他プレイヤーへ移動します！</p>
             <button id="ready-btn" class="w-full py-4 bg-blue-600 hover:bg-blue-500 text-white font-black rounded-xl text-lg">READY (準備完了)</button>
             <p id="waiting-msg" class="hidden mt-4 text-center text-yellow-500 animate-pulse font-mono text-sm">対戦相手の準備完了を待っています...</p>
         </div>
@@ -148,11 +189,33 @@
         <span id="countdown-text" class="text-9xl font-black italic text-yellow-400"></span>
     </div>
 
-    <!-- 1vs1 ゲーム画面 -->
-    <div id="game-screen" class="hidden w-full max-w-5xl px-6 flex flex-col items-center gap-8 z-10">
-        <div class="text-center font-mono">
-            <span class="text-xs text-gray-500 tracking-widest block">TIME REMAINING</span>
-            <span id="timer-display" class="text-4xl font-black text-yellow-400 neon-yellow">04:00</span>
+    <!-- 1vs1 ゲーム画面（通常 & エピックモード共通） -->
+    <div id="game-screen" class="hidden w-full max-w-5xl px-6 flex flex-col items-center gap-6 z-10 relative">
+        <!-- 画面中央アイテム獲得・発動・結果通知バナー -->
+        <div id="epic-center-banner" class="hidden fixed inset-0 z-[70] flex items-center justify-center pointer-events-none">
+            <div id="epic-center-banner-inner" class="px-8 py-4 rounded-2xl bg-gray-950/95 border-2 border-amber-400 shadow-2xl text-center max-w-md mx-4">
+                <div id="epic-banner-title" class="text-2xl md:text-4xl font-black tracking-wider text-yellow-400"></div>
+                <div id="epic-banner-sub" class="text-xs md:text-sm font-mono text-gray-200 mt-1"></div>
+            </div>
+        </div>
+
+        <div class="w-full flex flex-col items-center gap-3">
+            <div class="text-center font-mono">
+                <span class="text-xs text-gray-500 tracking-widest block">TIME REMAINING</span>
+                <span id="timer-display" class="text-4xl font-black text-yellow-400 neon-yellow">04:00</span>
+            </div>
+
+            <!-- エピックモード：アイテムパニック専用 共有アイテムボックス -->
+            <div id="epic-item-box-panel" class="hidden w-full max-w-md bg-gray-900/90 border-2 border-amber-500/70 rounded-2xl p-3 flex flex-col items-center shadow-lg shadow-amber-500/10">
+                <div class="w-full flex justify-between items-center text-xs font-mono mb-1.5">
+                    <span class="text-amber-400 font-black flex items-center gap-1.5">🎁 ITEM BOX</span>
+                    <span id="item-box-gauge-text" class="text-yellow-300 font-bold">0%</span>
+                </div>
+                <div class="w-full h-3.5 bg-gray-950 border border-gray-800 rounded-full overflow-hidden">
+                    <div id="item-box-gauge-bar" class="progress-transition bg-gradient-to-r from-amber-500 via-yellow-400 to-orange-500 h-full w-0"></div>
+                </div>
+                <div id="item-box-status-msg" class="text-[11px] font-mono text-amber-200 mt-1.5 min-h-[16px] text-center">単語を打ち終えてゲージを満タンにしよう！</div>
+            </div>
         </div>
 
         <div class="w-full relative">
@@ -168,13 +231,22 @@
         </div>
 
         <div class="w-full grid grid-cols-1 md:grid-cols-5 gap-6 items-stretch">
-            <div class="md:col-span-3 bg-gray-900/60 border-2 border-sky-500/50 rounded-2xl p-8 flex flex-col justify-between min-h-[320px]">
-                <div id="card-player-title" class="text-xs font-bold text-sky-400">PLAYER</div>
+            <div id="player-word-box" class="md:col-span-3 bg-gray-900/60 border-2 border-sky-500/50 rounded-2xl p-8 flex flex-col justify-between min-h-[300px]">
+                <div class="flex justify-between items-center gap-2">
+                    <div id="card-player-title" class="text-xs font-bold text-sky-400">PLAYER</div>
+                    <div class="flex items-center gap-2">
+                        <div id="player-active-effects" class="text-[10px] font-mono text-emerald-400"></div>
+                        <button id="player-item-slot" onclick="usePlayerItem()" class="hidden text-xs font-mono px-2.5 py-1 rounded-lg bg-gray-950 border border-amber-500/40 text-amber-300 transition-all">ITEM: NONE</button>
+                    </div>
+                </div>
                 <div id="word-display" class="text-5xl md:text-6xl font-bold font-mono text-center my-8"></div>
-                <div class="text-[10px] text-center text-gray-600 font-mono">TYPE THE WORD ABOVE</div>
+                <div id="player-card-footer" class="text-[11px] text-center text-gray-500 font-mono">TYPE THE WORD ABOVE</div>
             </div>
-            <div class="md:col-span-2 bg-gray-900/40 border border-red-500/30 rounded-2xl p-6 flex flex-col justify-between min-h-[320px]">
-                <div id="card-enemy-title" class="text-xs font-bold text-red-500">ENEMY</div>
+            <div class="md:col-span-2 bg-gray-900/40 border border-red-500/30 rounded-2xl p-6 flex flex-col justify-between min-h-[300px]">
+                <div class="flex justify-between items-center gap-2">
+                    <div id="card-enemy-title" class="text-xs font-bold text-red-500">ENEMY</div>
+                    <div id="enemy-item-slot" class="hidden text-xs font-mono px-2 py-0.5 rounded-lg bg-gray-950 border border-red-500/30 text-gray-400">ITEM: NONE</div>
+                </div>
                 <div id="enemy-word-display" class="text-3xl md:text-4xl font-bold font-mono text-center text-gray-500 my-8"></div>
                 <div class="text-[10px] text-center text-gray-600 font-mono">REAL-TIME ENEMY VIEW</div>
             </div>
@@ -198,7 +270,7 @@
         </div>
 
         <div class="w-full grid grid-cols-12 gap-4 items-end mb-2">
-            <div class="col-span-7 bg-gray-900/80 border-4 border-blue-600 rounded-2xl p-6 h-80 flex flex-col justify-between">
+            <div id="party-p1-box" class="col-span-7 bg-gray-900/80 border-4 border-blue-600 rounded-2xl p-6 h-80 flex flex-col justify-between">
                 <div class="flex justify-between items-center">
                     <span id="party-p1-name" class="text-sm font-bold text-blue-400 font-mono">PLAYER (YOU)</span>
                     <span id="party-p1-share" class="text-sm font-black text-blue-400 font-mono">16.6%</span>
@@ -245,21 +317,45 @@
         const MIN_PARTY_MEMBERS = 1;
         const MAX_PARTY_MEMBERS = 6;
         const PARTY_DAMAGE_GAIN = 5;
+        const PARTY_MISS_PENALTY = 3;
+        const ITEM_BOX_STEP = 20;
+
+        // アイテム定義一覧
+        const EPIC_ITEMS = [
+            { id: 'auto_helper', name: 'Auto helper', icon: '🤖', desc: '15秒間、自動でタイピングをアシストする' },
+            { id: 'auto_deleter', name: 'Auto deleter', icon: '🧹', desc: '15秒間、1~4秒に1文字相手の打った文字を消す' },
+            { id: 'inversion', name: 'Inversion', icon: '🔄', desc: '40%の確率で相手と自分のバーの進捗を入れ替える' },
+            { id: 'auto_drain', name: 'Auto drain', icon: '🩸', desc: '3~10秒間、1秒ごとに少しずつ相手のバーを奪う' }
+        ];
 
         const WORD_LIST = ["apple", "orange", "banana", "melon", "lemon", "peach", "cherry", "tomato", "potato", "carrot", "school", "teacher", "student", "class", "lesson", "pencil", "notebook", "textbook", "library", "desk", "soccer", "baseball", "tennis", "basketball", "running", "swimming", "sports", "game", "guitar", "piano"];
         const PLAYER_COLORS = ["#2563eb", "#dc2626", "#eab308", "#a3e635", "#4f46e5", "#9333ea"];
 
         let state = {
-            gameMode: '1vs1', peer: null, conn: null, role: 'host',
+            gameMode: '1vs1', // '1vs1' | 'epic' | 'party'
+            epicSubMode: null, // 'item_panic'
+            itemBoxGauge: 0,
+            playerItem: null,
+            enemyItem: null,
+            activeTimers: [],
+            bannerTimer: null,
+
+            peer: null, conn: null, role: 'host',
             myNickname: "YOU", playerName: "PLAYER", enemyName: "ENEMY",
             word: "", typedIdx: 0, enemyWord: "", enemyTypedIdx: 0,
             score: 50, isPlaying: false, isReady: false, enemyReady: false,
             npcInterval: null, npcDifficulty: 'normal',
             
+            gameTimer: null, gameTimeLeft: 240,
+
             partySubMode: 'code', partyRole: 'create',
-            isHost: false, roomCode: "", partyPlayers: [],
+            isHost: false, myPeerId: "", myPartyReady: false,
+            roomCode: "", partyPlayers: [],
             partyQueueTimer: null, partyQueueTimeLeft: 90
         };
+
+        let enterKeyTimestamps = [];
+        let extremeUnlocked = false;
 
         let nameInput, statusText, wordDisplay, enemyWordDisplay, countdownOverlay, countdownText, readyBtn, waitingMsg, sRule, sGame, sPartyGame, resultModal;
 
@@ -279,19 +375,31 @@
 
             document.getElementById('mode-1v1-btn').onclick = () => {
                 state.gameMode = '1vs1';
+                state.epicSubMode = null;
                 state.myNickname = nameInput.value.trim() || "YOU";
                 state.playerName = state.myNickname;
+                document.getElementById('1v1-submodal-title').textContent = "1vs1 MODE";
+                document.getElementById('1v1-npc-option-btn').classList.add('hidden');
                 document.getElementById('1v1-submodal').classList.remove('hidden');
+            };
+
+            document.getElementById('mode-epic-btn').onclick = () => {
+                state.gameMode = 'epic';
+                state.myNickname = nameInput.value.trim() || "YOU";
+                state.playerName = state.myNickname;
+                document.getElementById('epic-submodal').classList.remove('hidden');
             };
 
             document.getElementById('mode-party-btn').onclick = () => {
                 state.gameMode = 'party';
+                state.epicSubMode = null;
                 state.myNickname = nameInput.value.trim() || "YOU";
                 document.getElementById('party-submodal').classList.remove('hidden');
             };
 
             document.getElementById('local-btn').onclick = () => {
                 state.gameMode = '1vs1';
+                state.epicSubMode = null;
                 state.role = 'local';
                 state.playerName = nameInput.value.trim() || "YOU";
                 document.getElementById('difficulty-modal').classList.remove('hidden');
@@ -300,9 +408,14 @@
             document.getElementById('code-start-btn').onclick = () => {
                 const code = document.getElementById('room-code-input').value.trim().toUpperCase();
                 if(!code) return alert("部屋コードを入力してください");
+                
+                if (code === '0000') {
+                    return alert("そのコードは使用できません。他のコードを使ってください。");
+                }
+
                 document.getElementById('code-modal').classList.add('hidden');
 
-                if (state.gameMode === '1vs1') {
+                if (state.gameMode === '1vs1' || state.gameMode === 'epic') {
                     init1v1CodeMatching(code);
                 } else {
                     state.roomCode = code;
@@ -321,7 +434,42 @@
                 if (state.role !== 'local') sendData({ type: 'ready' });
                 checkStartCondition();
             };
+
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    const now = Date.now();
+                    enterKeyTimestamps.push(now);
+                    if (enterKeyTimestamps.length > 3) {
+                        enterKeyTimestamps.shift();
+                    }
+                    if (enterKeyTimestamps.length === 3 && (enterKeyTimestamps[2] - enterKeyTimestamps[0] <= 600)) {
+                        unlockExtremeDifficulty();
+                    }
+                }
+            });
         });
+
+        function unlockExtremeDifficulty() {
+            if (extremeUnlocked) return;
+            extremeUnlocked = true;
+            const container = document.getElementById('difficulty-btn-container');
+            if (container) {
+                const btn = document.createElement('button');
+                btn.onclick = () => selectDifficulty('extreme');
+                btn.className = "w-full py-3 bg-purple-900/40 hover:bg-purple-800/60 border-2 border-purple-500 text-purple-300 font-black rounded-xl animate-pulse";
+                btn.textContent = "🔥 激ムズ (EXTREME)";
+                container.appendChild(btn);
+            }
+            alert("隠し難易度「激ムズ」が解放されました！");
+        }
+
+        function selectEpicMode(subMode) {
+            state.epicSubMode = subMode;
+            document.getElementById('epic-submodal').classList.add('hidden');
+            document.getElementById('1v1-submodal-title').textContent = "ITEM PANIC";
+            document.getElementById('1v1-npc-option-btn').classList.remove('hidden');
+            document.getElementById('1v1-submodal').classList.remove('hidden');
+        }
 
         function select1v1Mode(type) {
             document.getElementById('1v1-submodal').classList.add('hidden');
@@ -330,6 +478,9 @@
                 document.getElementById('code-modal').classList.remove('hidden');
             } else if (type === 'free') {
                 init1v1FreeMatching();
+            } else if (type === 'npc') {
+                state.role = 'local';
+                document.getElementById('difficulty-modal').classList.remove('hidden');
             }
         }
 
@@ -354,26 +505,28 @@
             if (state.partySubMode === 'code') {
                 document.getElementById('code-modal').classList.remove('hidden');
             } else if (state.partySubMode === 'free') {
+                state.roomCode = '0000';
                 if (role === 'create') {
-                    // フリーマッチ用即時作成
-                    const randomFreeCode = "FREE-" + Math.floor(Math.random() * 100);
-                    createPartyRoom(randomFreeCode);
+                    createPartyRoom('0000');
                 } else {
-                    // フリーマッチ用自動ランダム入室試行
-                    autoJoinFreePartyRoom();
+                    joinPartyRoom('0000');
                 }
             }
         }
 
-        // --- 1vs1 P2P通信 ---
+        // --- 1vs1 & エピックモード P2P通信 ---
+        function get1v1RoomPrefix() {
+            return state.gameMode === 'epic' ? `TYPING-EPIC-${state.epicSubMode.toUpperCase()}` : 'TYPING-1V1';
+        }
+
         function init1v1FreeMatching() {
             statusText.textContent = "対戦相手を探しています...";
-            setup1v1PeerAndConnect("TYPING-1V1-FREE-MATCH");
+            setup1v1PeerAndConnect(`${get1v1RoomPrefix()}-FREE-MATCH`);
         }
 
         function init1v1CodeMatching(code) {
             statusText.textContent = `部屋コード [${code}] に接続中...`;
-            setup1v1PeerAndConnect(`TYPING-1V1-CODE-${code}`);
+            setup1v1PeerAndConnect(`${get1v1RoomPrefix()}-CODE-${code}`);
         }
 
         function setup1v1PeerAndConnect(targetRoomId) {
@@ -444,22 +597,370 @@
                 updateProgressBar();
                 if (state.score >= 100) triggerGameEnd('victory');
                 else if (state.score <= 0) triggerGameEnd('defeat');
+            } else if (data.type === 'inversion_sync') {
+                // 相手がInversionを成功させたとき、確実に互いの進捗を入れ替える
+                state.score = 100 - data.senderNewScore;
+                updateProgressBar();
+                if (state.score >= 100) triggerGameEnd('victory');
+                else if (state.score <= 0) triggerGameEnd('defeat');
+            } else if (data.type === 'item_box_progress') {
+                advanceItemBoxGauge('enemy');
+            } else if (data.type === 'item_used') {
+                handleEnemyItemUsed(data);
+            } else if (data.type === 'delete_char') {
+                if (state.typedIdx > 0) {
+                    state.typedIdx--;
+                    renderWord();
+                    triggerMissEffect('player-word-box');
+                    if (state.role !== 'local') {
+                        sendData({ type: 'progress', typedIdx: state.typedIdx, word: state.word });
+                    }
+                }
             }
         }
 
-        // --- パーティモード P2P ---
+        // --- エピックモード：アイテムパニック 共有アイテムボックス＆効果処理 ---
+        function advanceItemBoxGauge(claimer) {
+            if (state.gameMode !== 'epic' || state.epicSubMode !== 'item_panic') return;
+
+            state.itemBoxGauge += ITEM_BOX_STEP;
+            const boxPanel = document.getElementById('epic-item-box-panel');
+            const statusMsg = document.getElementById('item-box-status-msg');
+
+            if (state.itemBoxGauge >= 100) {
+                state.itemBoxGauge = 0;
+                if (boxPanel) {
+                    boxPanel.classList.remove('box-pop');
+                    void boxPanel.offsetWidth;
+                    boxPanel.classList.add('box-pop');
+                }
+
+                if (claimer === 'player') {
+                    grantItemTo('player');
+                    const item = state.playerItem;
+                    if (statusMsg && item) {
+                        statusMsg.textContent = `🎁 獲得: ${item.icon} ${item.name}（${item.desc}）`;
+                    }
+                    if (item) {
+                        showCenterBanner(`🎁 GET: ${item.icon} ${item.name}`, `効果: ${item.desc}`, 'border-amber-400');
+                    }
+                } else {
+                    grantItemTo('enemy');
+                    const eItem = state.enemyItem;
+                    if (statusMsg && eItem) {
+                        statusMsg.textContent = `⚡ ${state.enemyName} が ${eItem.icon} ${eItem.name} を獲得！`;
+                    }
+                }
+            } else {
+                if (statusMsg) statusMsg.textContent = `共有ゲージ上昇中！ (${state.itemBoxGauge}%)`;
+            }
+
+            updateItemBoxUI();
+        }
+
+        function grantItemTo(target) {
+            const randomItem = EPIC_ITEMS[Math.floor(Math.random() * EPIC_ITEMS.length)];
+            const itemObj = { ...randomItem };
+            if (target === 'player') {
+                state.playerItem = itemObj;
+            } else {
+                state.enemyItem = itemObj;
+                // NPCの場合は獲得から2.5〜4.5秒後に自動で使用する
+                if (state.role === 'local') {
+                    const delay = 2500 + Math.random() * 2000;
+                    const t = setTimeout(() => {
+                        if (state.isPlaying && state.enemyItem) {
+                            useEnemyNPCItem();
+                        }
+                    }, delay);
+                    state.activeTimers.push(t);
+                }
+            }
+            updateItemSlotUI();
+        }
+
+        function showCenterBanner(title, sub, borderColor = 'border-amber-400') {
+            const banner = document.getElementById('epic-center-banner');
+            const inner = document.getElementById('epic-center-banner-inner');
+            const tEl = document.getElementById('epic-banner-title');
+            const sEl = document.getElementById('epic-banner-sub');
+            if (!banner || !inner || !tEl || !sEl) return;
+
+            if (state.bannerTimer) {
+                clearTimeout(state.bannerTimer);
+                state.bannerTimer = null;
+            }
+
+            tEl.textContent = title;
+            sEl.textContent = sub;
+
+            inner.className = `px-8 py-4 rounded-2xl bg-gray-950/95 border-2 ${borderColor} shadow-2xl text-center max-w-md mx-4`;
+            banner.classList.remove('hidden');
+
+            // アニメーション再始動
+            void inner.offsetWidth;
+            inner.classList.add('center-banner-anim');
+
+            state.bannerTimer = setTimeout(() => {
+                banner.classList.add('hidden');
+            }, 2400);
+        }
+
+        // プレイヤーがアイテムを使用（クリックまたはSpaceキー）
+        function usePlayerItem() {
+            if (!state.isPlaying || state.gameMode !== 'epic' || !state.playerItem) return;
+            const item = state.playerItem;
+            state.playerItem = null;
+            updateItemSlotUI();
+
+            if (item.id === 'auto_helper') {
+                // Auto helper: 15秒間自動で文字を打つ
+                showCenterBanner('🤖 AUTO HELPER!', '15秒間、タイピングを自動アシスト！', 'border-sky-400');
+                if (state.role !== 'local') sendData({ type: 'item_used', itemId: 'auto_helper' });
+
+                const helperInterval = setInterval(() => {
+                    if (!state.isPlaying) {
+                        clearInterval(helperInterval);
+                        return;
+                    }
+                    if (state.word && state.typedIdx < state.word.length) {
+                        state.typedIdx++;
+                        renderWord();
+                        if (state.typedIdx >= state.word.length) {
+                            adjustScore(3);
+                            advanceItemBoxGauge('player');
+                            if (state.role !== 'local') sendData({ type: 'item_box_progress' });
+                            nextWord();
+                        } else if (state.role !== 'local') {
+                            sendData({ type: 'progress', typedIdx: state.typedIdx, word: state.word });
+                        }
+                    }
+                }, 500);
+                state.activeTimers.push(helperInterval);
+
+                const endTimeout = setTimeout(() => {
+                    clearInterval(helperInterval);
+                }, 15000);
+                state.activeTimers.push(endTimeout);
+
+            } else if (item.id === 'auto_deleter') {
+                // Auto deleter: 15秒間、1~4秒に1文字相手の打った文字を消す
+                showCenterBanner('🧹 AUTO DELETER!', '15秒間、相手の入力文字をランダム消去！', 'border-purple-400');
+                if (state.role !== 'local') sendData({ type: 'item_used', itemId: 'auto_deleter' });
+
+                let active = true;
+                const scheduleNextDelete = () => {
+                    if (!active || !state.isPlaying) return;
+                    const waitMs = (1 + Math.random() * 3) * 1000;
+                    const t = setTimeout(() => {
+                        if (!active || !state.isPlaying) return;
+                        if (state.role === 'local') {
+                            if (state.enemyTypedIdx > 0) {
+                                state.enemyTypedIdx--;
+                                renderEnemyWord();
+                            }
+                        } else {
+                            sendData({ type: 'delete_char' });
+                        }
+                        scheduleNextDelete();
+                    }, waitMs);
+                    state.activeTimers.push(t);
+                };
+                scheduleNextDelete();
+
+                const endTimeout = setTimeout(() => {
+                    active = false;
+                }, 15000);
+                state.activeTimers.push(endTimeout);
+
+            } else if (item.id === 'inversion') {
+                // Inversion: 40%で相手と自分のバーの進捗状況を入れ替える
+                const success = Math.random() < 0.40;
+                if (success) {
+                    const invertedScore = Number((100 - state.score).toFixed(1));
+                    state.score = invertedScore;
+                    updateProgressBar();
+                    showCenterBanner('🔄 INVERSION SUCCESS!', '40%突破！互いのバー進捗を入れ替えました！', 'border-emerald-400');
+                    if (state.role !== 'local') {
+                        sendData({ type: 'inversion_sync', senderNewScore: state.score });
+                        sendData({ type: 'item_used', itemId: 'inversion', success: true });
+                    }
+                    if (state.score >= 100) triggerGameEnd('victory');
+                    else if (state.score <= 0) triggerGameEnd('defeat');
+                } else {
+                    showCenterBanner('💨 INVERSION FAILED...', '入れ替えに失敗しました...', 'border-gray-500');
+                    if (state.role !== 'local') {
+                        sendData({ type: 'item_used', itemId: 'inversion', success: false });
+                    }
+                }
+
+            } else if (item.id === 'auto_drain') {
+                // Auto drain: 3~10秒間、1秒ごとにほんの少しずつランダムに相手からバーの割合を奪う
+                const durationSec = Math.floor(3 + Math.random() * 8);
+                showCenterBanner('🩸 AUTO DRAIN!', `${durationSec}秒間、相手からバー割合を吸収！`, 'border-rose-500');
+                if (state.role !== 'local') sendData({ type: 'item_used', itemId: 'auto_drain', durationSec });
+
+                let elapsed = 0;
+                const drainInterval = setInterval(() => {
+                    if (!state.isPlaying) {
+                        clearInterval(drainInterval);
+                        return;
+                    }
+                    elapsed++;
+                    const stealAmount = Number((0.6 + Math.random() * 1.1).toFixed(1));
+                    adjustScore(stealAmount);
+                    if (elapsed >= durationSec) {
+                        clearInterval(drainInterval);
+                    }
+                }, 1000);
+                state.activeTimers.push(drainInterval);
+            }
+        }
+
+        // 相手（オンライン）がアイテムを使用した際の通知・同期処理
+        function handleEnemyItemUsed(data) {
+            state.enemyItem = null;
+            updateItemSlotUI();
+
+            if (data.itemId === 'auto_helper') {
+                showCenterBanner(`⚠️ ${state.enemyName}: AUTO HELPER`, '相手が15秒間自動アシストを発動！', 'border-red-500');
+            } else if (data.itemId === 'auto_deleter') {
+                showCenterBanner(`⚠️ ${state.enemyName}: AUTO DELETER`, '15秒間、あなたの入力文字が消去されます！', 'border-red-500');
+            } else if (data.itemId === 'inversion') {
+                if (data.success) {
+                    showCenterBanner(`🔄 ${state.enemyName}: INVERSION SUCCESS!`, '相手のInversion成功！バーが入れ替わりました！', 'border-red-500');
+                } else {
+                    showCenterBanner(`💨 ${state.enemyName}: INVERSION FAILED`, '相手のInversionは失敗しました！', 'border-gray-500');
+                }
+            } else if (data.itemId === 'auto_drain') {
+                showCenterBanner(`🩸 ${state.enemyName}: AUTO DRAIN`, `${data.durationSec}秒間、バーの割合が吸い取られます！`, 'border-red-500');
+            }
+        }
+
+        // NPCがアイテムを使用した際の処理
+        function useEnemyNPCItem() {
+            if (!state.isPlaying || !state.enemyItem) return;
+            const item = state.enemyItem;
+            state.enemyItem = null;
+            updateItemSlotUI();
+
+            if (item.id === 'auto_helper') {
+                showCenterBanner(`⚠️ ${state.enemyName}: AUTO HELPER`, '相手が15秒間自動アシストを発動！', 'border-red-500');
+                const helperInterval = setInterval(() => {
+                    if (!state.isPlaying) {
+                        clearInterval(helperInterval);
+                        return;
+                    }
+                    state.enemyTypedIdx++;
+                    renderEnemyWord();
+                    if (state.enemyTypedIdx >= state.enemyWord.length) {
+                        adjustScore(-3);
+                        advanceItemBoxGauge('enemy');
+                        nextEnemyWord();
+                    }
+                }, 550);
+                state.activeTimers.push(helperInterval);
+                const endT = setTimeout(() => clearInterval(helperInterval), 15000);
+                state.activeTimers.push(endT);
+
+            } else if (item.id === 'auto_deleter') {
+                showCenterBanner(`⚠️ ${state.enemyName}: AUTO DELETER`, '15秒間、あなたの入力文字が消去されます！', 'border-red-500');
+                let active = true;
+                const scheduleDelete = () => {
+                    if (!active || !state.isPlaying) return;
+                    const waitMs = (1 + Math.random() * 3) * 1000;
+                    const t = setTimeout(() => {
+                        if (!active || !state.isPlaying) return;
+                        if (state.typedIdx > 0) {
+                            state.typedIdx--;
+                            renderWord();
+                            triggerMissEffect('player-word-box');
+                        }
+                        scheduleDelete();
+                    }, waitMs);
+                    state.activeTimers.push(t);
+                };
+                scheduleDelete();
+                const endT = setTimeout(() => { active = false; }, 15000);
+                state.activeTimers.push(endT);
+
+            } else if (item.id === 'inversion') {
+                const success = Math.random() < 0.40;
+                if (success) {
+                    state.score = Number((100 - state.score).toFixed(1));
+                    updateProgressBar();
+                    showCenterBanner(`🔄 ${state.enemyName}: INVERSION SUCCESS!`, '相手のInversion成功！バーが入れ替わりました！', 'border-red-500');
+                    if (state.score >= 100) triggerGameEnd('victory');
+                    else if (state.score <= 0) triggerGameEnd('defeat');
+                } else {
+                    showCenterBanner(`💨 ${state.enemyName}: INVERSION FAILED`, '相手のInversionは失敗しました！', 'border-gray-500');
+                }
+
+            } else if (item.id === 'auto_drain') {
+                const durationSec = Math.floor(3 + Math.random() * 8);
+                showCenterBanner(`🩸 ${state.enemyName}: AUTO DRAIN`, `${durationSec}秒間、バーの割合が吸い取られます！`, 'border-red-500');
+                let elapsed = 0;
+                const drainInterval = setInterval(() => {
+                    if (!state.isPlaying) {
+                        clearInterval(drainInterval);
+                        return;
+                    }
+                    elapsed++;
+                    const stealAmount = Number((0.6 + Math.random() * 1.1).toFixed(1));
+                    // 相手(NPC)がプレイヤーから奪うので、プレイヤーのスコアを減らす
+                    adjustScore(-stealAmount);
+                    if (elapsed >= durationSec) clearInterval(drainInterval);
+                }, 1000);
+                state.activeTimers.push(drainInterval);
+            }
+        }
+
+        function updateItemBoxUI() {
+            const bar = document.getElementById('item-box-gauge-bar');
+            const text = document.getElementById('item-box-gauge-text');
+            if (bar) bar.style.width = `${state.itemBoxGauge}%`;
+            if (text) text.textContent = `${state.itemBoxGauge}%`;
+        }
+
+        function updateItemSlotUI() {
+            const pSlot = document.getElementById('player-item-slot');
+            const eSlot = document.getElementById('enemy-item-slot');
+            const footer = document.getElementById('player-card-footer');
+            if (pSlot) {
+                if (state.playerItem) {
+                    pSlot.textContent = `${state.playerItem.icon} ${state.playerItem.name} [SPACEで使用]`;
+                    pSlot.className = 'text-xs font-mono px-3 py-1.5 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 border-2 border-amber-400 text-amber-200 font-black cursor-pointer animate-pulse shadow-lg shadow-amber-500/20';
+                    if (footer) footer.textContent = `【効果】${state.playerItem.desc}（SPACEキーまたはクリックで発動）`;
+                } else {
+                    pSlot.textContent = 'ITEM: NONE';
+                    pSlot.className = 'text-xs font-mono px-2.5 py-1 rounded-lg bg-gray-950 border border-amber-500/40 text-gray-500 cursor-default';
+                    if (footer) footer.textContent = 'TYPE THE WORD ABOVE';
+                }
+            }
+            if (eSlot) {
+                eSlot.textContent = state.enemyItem ? `${state.enemyItem.icon} ${state.enemyItem.name}` : 'ITEM: NONE';
+                eSlot.className = state.enemyItem
+                    ? 'text-xs font-mono px-2 py-0.5 rounded-lg bg-red-500/20 border border-red-400 text-red-300 font-bold'
+                    : 'text-xs font-mono px-2 py-0.5 rounded-lg bg-gray-950 border border-red-500/30 text-gray-500';
+            }
+        }
+
+        // --- パーティモード P2P 通信処理 ---
         function createPartyRoom(code) {
             if (state.peer) state.peer.destroy();
             state.isHost = true;
+            state.myPartyReady = false;
             statusText.textContent = "部屋を作成中...";
 
             const roomPeerId = `TYPING-ARENA-PARTY-${code}`;
             state.peer = new Peer(roomPeerId);
 
             state.peer.on('open', (id) => {
+                state.myPeerId = id;
                 document.getElementById('party-room-code-badge').textContent = `ROOM: ${code}`;
+                document.getElementById('party-host-start-btn').classList.remove('hidden');
                 startPartyQueueTimer();
-                state.partyPlayers = [{ id: id, name: state.myNickname }];
+                state.partyPlayers = [{ id: id, name: state.myNickname, ready: false, score: 100, word: "", typedIdx: 0 }];
                 updatePartyQueueUI();
                 statusText.textContent = "部屋を作成しました。";
             });
@@ -472,16 +973,56 @@
                                 conn.send({ type: 'reject', reason: '満員' });
                                 return;
                             }
-                            state.partyPlayers.push({ id: conn.peer, name: data.name });
+                            state.partyPlayers.push({ id: conn.peer, name: data.name, ready: false, score: 100, word: "", typedIdx: 0 });
+                            state.partyQueueTimeLeft = 40;
                             updatePartyQueueUI();
                             broadcastPartyPlayers();
+                        } else if (data.type === 'player_ready_toggle') {
+                            const p = state.partyPlayers.find(player => player.id === conn.peer);
+                            if (p) {
+                                p.ready = data.ready;
+                                updatePartyQueueUI();
+                                checkPartyAllReadyCondition();
+                                broadcastPartyPlayers();
+                            }
+                        } else if (data.type === 'party_word_complete') {
+                            const pIdx = state.partyPlayers.findIndex(player => player.id === conn.peer);
+                            if (pIdx !== -1) {
+                                adjustPartyScore(pIdx, PARTY_DAMAGE_GAIN);
+                                nextPartyWord(pIdx);
+                                broadcastPartyState();
+                            }
+                        } else if (data.type === 'party_progress') {
+                            const p = state.partyPlayers.find(player => player.id === conn.peer);
+                            if (p) {
+                                p.typedIdx = data.typedIdx;
+                                p.word = data.word;
+                                broadcastPartyState();
+                            }
+                        } else if (data.type === 'party_miss_penalty') {
+                            const pIdx = state.partyPlayers.findIndex(player => player.id === conn.peer);
+                            if (pIdx !== -1) {
+                                applyPartyMissPenalty(pIdx);
+                                broadcastPartyState();
+                            }
                         }
+                    });
+
+                    conn.on('close', () => {
+                        state.partyPlayers = state.partyPlayers.filter(p => p.id !== conn.peer);
+                        updatePartyQueueUI();
+                        checkPartyAllReadyCondition();
+                        broadcastPartyPlayers();
                     });
                 });
             });
 
             state.peer.on('error', (err) => {
-                alert("部屋の作成に失敗しました。");
+                if (err.type === 'unavailable-id') {
+                    alert("既に部屋が存在しています。「部屋に参加する」を選択してください。");
+                } else {
+                    alert("部屋の作成に失敗しました: " + err.message);
+                }
                 resetToMenu();
             });
         }
@@ -489,11 +1030,13 @@
         function joinPartyRoom(code) {
             if (state.peer) state.peer.destroy();
             state.isHost = false;
+            state.myPartyReady = false;
             statusText.textContent = "部屋を検索中...";
 
             state.peer = new Peer();
 
-            state.peer.on('open', () => {
+            state.peer.on('open', (id) => {
+                state.myPeerId = id;
                 const targetRoomPeerId = `TYPING-ARENA-PARTY-${code}`;
                 const conn = state.peer.connect(targetRoomPeerId);
                 state.conn = conn;
@@ -503,11 +1046,12 @@
                         alert("該当する部屋が見つかりませんでした。");
                         resetToMenu();
                     }
-                }, 4000);
+                }, 5000);
 
                 conn.on('open', () => {
                     clearTimeout(timeoutTimer);
                     document.getElementById('party-room-code-badge').textContent = `ROOM: ${code}`;
+                    document.getElementById('party-host-start-btn').classList.add('hidden');
                     startPartyQueueTimer();
                     conn.send({ type: 'join_request', name: state.myNickname });
                 });
@@ -515,15 +1059,27 @@
                 conn.on('data', (data) => {
                     if (data.type === 'update_players') {
                         state.partyPlayers = data.players;
+                        if (data.timeLeft !== undefined) state.partyQueueTimeLeft = data.timeLeft;
                         updatePartyQueueUI();
+                    } else if (data.type === 'party_state_sync') {
+                        state.partyPlayers = data.players;
+                        renderPartyOtherPlayersUI();
+                        renderPieChart();
                     } else if (data.type === 'start_countdown') {
                         document.getElementById('party-match-wait-modal').classList.add('hidden');
+                        sPartyGame.classList.remove('hidden');
                         showRules();
                     } else if (data.type === 'sync_countdown_tick') {
                         updateCountdownDisplay(data.count);
                     } else if (data.type === 'start_game') {
                         countdownOverlay.classList.add('hidden');
+                        document.getElementById('party-match-wait-modal').classList.add('hidden');
+                        sRule.classList.add('hidden');
+                        sPartyGame.classList.remove('hidden');
                         startGame();
+                    } else if (data.type === 'reject') {
+                        alert("部屋が満員か、接続できませんでした。");
+                        resetToMenu();
                     }
                 });
 
@@ -534,69 +1090,46 @@
             });
         }
 
-        // フリーマッチング自動試行機能（ランダム順次接続）
-        function autoJoinFreePartyRoom() {
-            statusText.textContent = "空いている部屋を探しています...";
-            let currentRoomIdx = 0;
-            const maxRoomsToTry = 10; // 検索する最大チャネル数
-            const startTime = Date.now();
-
-            function tryNextFreeRoom() {
-                // 1分以上経過した場合は有効な部屋なしとする
-                if (Date.now() - startTime >= 60000 || currentRoomIdx >= maxRoomsToTry) {
-                    alert("有効な部屋が見つかりませんでした。");
-                    resetToMenu();
-                    return;
-                }
-
-                if (state.peer) state.peer.destroy();
-                state.peer = new Peer();
-
-                state.peer.on('open', () => {
-                    const targetCode = `FREE-${currentRoomIdx}`;
-                    currentRoomIdx++;
-
-                    const conn = state.peer.connect(`TYPING-ARENA-PARTY-${targetCode}`);
-                    let connected = false;
-
-                    const timeoutTimer = setTimeout(() => {
-                        if (!connected) {
-                            conn.close();
-                            tryNextFreeRoom(); // 接続できなかった場合は次の部屋へ
-                        }
-                    }, 2500);
-
-                    conn.on('open', () => {
-                        connected = true;
-                        clearTimeout(timeoutTimer);
-                        state.conn = conn;
-
-                        conn.send({ type: 'join_request', name: state.myNickname });
-                        document.getElementById('party-room-code-badge').textContent = `ROOM: ${targetCode}`;
-                        startPartyQueueTimer();
-                    });
-
-                    conn.on('data', (data) => {
-                        if (data.type === 'reject') {
-                            conn.close();
-                            tryNextFreeRoom(); // 拒否（満員等）された場合も次の部屋へ
-                        } else if (data.type === 'update_players') {
-                            state.partyPlayers = data.players;
-                            updatePartyQueueUI();
-                        } else if (data.type === 'start_countdown') {
-                            document.getElementById('party-match-wait-modal').classList.add('hidden');
-                            showRules();
-                        } else if (data.type === 'sync_countdown_tick') {
-                            updateCountdownDisplay(data.count);
-                        } else if (data.type === 'start_game') {
-                            countdownOverlay.classList.add('hidden');
-                            startGame();
-                        }
-                    });
-                });
+        function togglePartyReady() {
+            state.myPartyReady = !state.myPartyReady;
+            const btn = document.getElementById('party-ready-toggle-btn');
+            
+            if (state.myPartyReady) {
+                btn.textContent = "READY! (準備完了済み)";
+                btn.className = "w-full py-3 bg-gray-700 hover:bg-gray-600 font-black rounded-xl text-sm transition-all shadow-lg text-emerald-400 border border-emerald-500/50";
+            } else {
+                btn.textContent = "READY (準備完了)";
+                btn.className = "w-full py-3 bg-emerald-600 hover:bg-emerald-500 font-black rounded-xl text-sm transition-all shadow-lg shadow-emerald-500/20";
             }
 
-            tryNextFreeRoom();
+            if (state.isHost) {
+                const hostP = state.partyPlayers.find(p => p.id === state.myPeerId);
+                if (hostP) hostP.ready = state.myPartyReady;
+                updatePartyQueueUI();
+                checkPartyAllReadyCondition();
+                broadcastPartyPlayers();
+            } else if (state.conn && state.conn.open) {
+                state.conn.send({ type: 'player_ready_toggle', ready: state.myPartyReady });
+            }
+        }
+
+        function hostForceStartReady() {
+            if (!state.isHost) return;
+            state.partyPlayers.forEach(p => p.ready = true);
+            state.myPartyReady = true;
+            document.getElementById('party-ready-toggle-btn').textContent = "READY! (準備完了済み)";
+            
+            updatePartyQueueUI();
+            checkPartyAllReadyCondition();
+            broadcastPartyPlayers();
+        }
+
+        function checkPartyAllReadyCondition() {
+            if (!state.isHost) return;
+            const allReady = state.partyPlayers.length > 0 && state.partyPlayers.every(p => p.ready);
+            if (allReady) {
+                state.partyQueueTimeLeft = Math.min(state.partyQueueTimeLeft, 10);
+            }
         }
 
         function broadcastPartyPlayers() {
@@ -604,10 +1137,18 @@
                 Object.keys(state.peer.connections).forEach((peerId) => {
                     state.peer.connections[peerId].forEach((conn) => {
                         if (conn.open) {
-                            conn.send({ type: 'update_players', players: state.partyPlayers });
+                            conn.send({ type: 'update_players', players: state.partyPlayers, timeLeft: state.partyQueueTimeLeft });
                         }
                     });
                 });
+            }
+        }
+
+        function broadcastPartyState() {
+            if (state.isHost) {
+                renderPartyOtherPlayersUI();
+                renderPieChart();
+                broadcastSignal({ type: 'party_state_sync', players: state.partyPlayers });
             }
         }
 
@@ -640,6 +1181,9 @@
             listEl.innerHTML = state.partyPlayers.map((p, idx) => `
                 <div class="bg-gray-900 p-2 rounded-lg flex justify-between items-center">
                     <span class="font-bold text-white text-xs">${p.name} ${idx === 0 ? '(ホスト)' : ''}</span>
+                    <span class="text-[10px] font-bold ${p.ready ? 'text-emerald-400' : 'text-gray-500'}">
+                        ${p.ready ? '✓ READY' : 'WAITING'}
+                    </span>
                 </div>
             `).join('');
         }
@@ -648,23 +1192,26 @@
             state.partyPlayers = [...existingPlayers];
             let pIdx = state.partyPlayers.length + 1;
             while (state.partyPlayers.length < MAX_PARTY_MEMBERS) {
+                const cpSpeedMultiplier = 1.3 + Math.random() * 0.7;
                 state.partyPlayers.push({
-                    id: `cp-${pIdx}`, name: `CP_${pIdx}`, isCP: true, score: 100 / MAX_PARTY_MEMBERS, word: "", typedIdx: 0
+                    id: `cp-${pIdx}`, name: `CP_${pIdx}`, isCP: true, score: 100 / MAX_PARTY_MEMBERS, word: "", typedIdx: 0, cpMultiplier: cpSpeedMultiplier
                 });
                 pIdx++;
             }
             state.partyPlayers.forEach(p => p.score = 100 / MAX_PARTY_MEMBERS);
         }
 
-        // --- ゲーム進行関連 ---
+        // --- ゲーム進行＆対戦タイマー ---
         function showRules() {
             document.getElementById('menu-screen').classList.add('hidden');
             sRule.classList.remove('hidden');
             const desc = document.getElementById('rule-desc-text');
             if (state.gameMode === 'party') {
-                desc.textContent = "占有率の獲得を競うパーティモードです！";
+                desc.textContent = "正解するとシェアが増加！タイピングミスするとシェアが他プレイヤーへ移動します！";
+            } else if (state.gameMode === 'epic' && state.epicSubMode === 'item_panic') {
+                desc.textContent = "単語を打ち終えるごとに中央の『ITEM BOX』ゲージが上昇！獲得したアイテムはSPACEキー（またはクリック）で使用できます！";
             } else {
-                desc.textContent = "タイピングスピードでバーを押し切った方の勝利！";
+                desc.textContent = "タイピングスピードでバーを押し切った方の勝利！ミスするとバーが後退します！";
             }
         }
 
@@ -677,8 +1224,12 @@
         }
 
         function startCountdown() {
-            if (state.gameMode === 'party') sPartyGame.classList.remove('hidden');
-            else sGame.classList.remove('hidden');
+            if (state.gameMode === 'party') {
+                sPartyGame.classList.remove('hidden');
+            } else {
+                setup1v1StageUI();
+                sGame.classList.remove('hidden');
+            }
 
             countdownOverlay.classList.remove('hidden');
             const counts = ["3", "2", "1", "GO!"];
@@ -702,18 +1253,57 @@
             }, 1000);
         }
 
+        function setup1v1StageUI() {
+            const isItemPanic = state.gameMode === 'epic' && state.epicSubMode === 'item_panic';
+            const boxPanel = document.getElementById('epic-item-box-panel');
+            const pSlot = document.getElementById('player-item-slot');
+            const eSlot = document.getElementById('enemy-item-slot');
+
+            if (isItemPanic) {
+                state.itemBoxGauge = 0;
+                state.playerItem = null;
+                state.enemyItem = null;
+                if (boxPanel) boxPanel.classList.remove('hidden');
+                if (pSlot) pSlot.classList.remove('hidden');
+                if (eSlot) eSlot.classList.remove('hidden');
+                document.getElementById('item-box-status-msg').textContent = "単語を打ち終えてゲージを満タンにしよう！";
+                updateItemBoxUI();
+                updateItemSlotUI();
+            } else {
+                if (boxPanel) boxPanel.classList.add('hidden');
+                if (pSlot) pSlot.classList.add('hidden');
+                if (eSlot) eSlot.classList.add('hidden');
+            }
+        }
+
         function updateCountdownDisplay(text) {
             countdownOverlay.classList.remove('hidden');
             countdownText.innerText = text;
         }
 
         function startGame() {
+            clearAllActiveTimers();
+            if (state.npcInterval) clearInterval(state.npcInterval);
+
             state.isPlaying = true;
             state.score = 50;
 
+            startInGameTimer();
+
             if (state.gameMode === 'party') {
-                nextPartyWord(0);
+                if (state.isHost) {
+                    state.partyPlayers.forEach((_, idx) => nextPartyWord(idx));
+                    broadcastPartyState();
+                } else {
+                    const myIdx = state.partyPlayers.findIndex(p => p.id === state.myPeerId);
+                    if (myIdx !== -1 && !state.partyPlayers[myIdx].word) {
+                        state.partyPlayers[myIdx].word = WORD_LIST[Math.floor(Math.random() * WORD_LIST.length)];
+                        state.partyPlayers[myIdx].typedIdx = 0;
+                    }
+                    renderPartyPlayerWord();
+                }
                 startPartyCPs();
+                renderPartyOtherPlayersUI();
                 renderPieChart();
             } else {
                 updateProgressBar();
@@ -723,23 +1313,94 @@
                     startNPC();
                 }
             }
+            window.removeEventListener('keydown', handleKeyDown);
             window.addEventListener('keydown', handleKeyDown);
         }
 
+        function startInGameTimer() {
+            state.gameTimeLeft = 240;
+            updateTimerDisplay();
+
+            if (state.gameTimer) clearInterval(state.gameTimer);
+            state.gameTimer = setInterval(() => {
+                if (!state.isPlaying) return;
+                state.gameTimeLeft--;
+                updateTimerDisplay();
+
+                if (state.gameTimeLeft <= 0) {
+                    clearInterval(state.gameTimer);
+                    handleTimeUp();
+                }
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            const m = String(Math.floor(state.gameTimeLeft / 60)).padStart(2, '0');
+            const s = String(state.gameTimeLeft % 60).padStart(2, '0');
+            const str = `${m}:${s}`;
+            
+            const timer1v1 = document.getElementById('timer-display');
+            const timerParty = document.getElementById('party-timer-display');
+            if (timer1v1) timer1v1.textContent = str;
+            if (timerParty) timerParty.textContent = str;
+        }
+
+        function handleTimeUp() {
+            if (state.gameMode === 'party') {
+                const myIdx = state.isHost ? 0 : state.partyPlayers.findIndex(p => p.id === state.myPeerId);
+                const sorted = [...state.partyPlayers].sort((a, b) => b.score - a.score);
+                const isWinner = sorted[0] && sorted[0].id === (state.partyPlayers[myIdx] ? state.partyPlayers[myIdx].id : '');
+                triggerGameEnd(isWinner ? 'victory' : 'defeat');
+            } else {
+                triggerGameEnd(state.score >= 50 ? 'victory' : 'defeat');
+            }
+        }
+
         function handleKeyDown(e) {
-            if (!state.isPlaying || e.key.length !== 1 || !/[a-zA-Z]/.test(e.key)) return;
+            if (!state.isPlaying) return;
+
+            if (state.gameMode === 'epic' && e.code === 'Space') {
+                e.preventDefault();
+                if (state.playerItem) {
+                    usePlayerItem();
+                }
+                return;
+            }
+
+            if (e.key.length !== 1 || !/[a-zA-Z]/.test(e.key)) return;
 
             if (state.gameMode === 'party') {
-                const p = state.partyPlayers[0];
-                if (!p) return;
+                const myIdx = state.isHost ? 0 : state.partyPlayers.findIndex(p => p.id === state.myPeerId);
+                if (myIdx === -1) return;
+                const p = state.partyPlayers[myIdx];
+                if (!p || !p.word) return;
+
                 const targetChar = p.word[p.typedIdx].toLowerCase();
 
                 if (e.key.toLowerCase() === targetChar) {
                     p.typedIdx++;
                     renderPartyPlayerWord();
-                    if (p.typedIdx >= p.word.length) {
-                        adjustPartyScore(0, PARTY_DAMAGE_GAIN);
-                        nextPartyWord(0);
+
+                    if (state.isHost) {
+                        if (p.typedIdx >= p.word.length) {
+                            adjustPartyScore(0, PARTY_DAMAGE_GAIN);
+                            nextPartyWord(0);
+                        }
+                        broadcastPartyState();
+                    } else {
+                        if (p.typedIdx >= p.word.length) {
+                            sendData({ type: 'party_word_complete' });
+                        } else {
+                            sendData({ type: 'party_progress', typedIdx: p.typedIdx, word: p.word });
+                        }
+                    }
+                } else {
+                    triggerMissEffect('party-p1-box');
+                    if (state.isHost) {
+                        applyPartyMissPenalty(0);
+                        broadcastPartyState();
+                    } else {
+                        sendData({ type: 'party_miss_penalty' });
                     }
                 }
             } else {
@@ -750,16 +1411,46 @@
 
                     if (state.typedIdx >= state.word.length) {
                         adjustScore(3);
+                        if (state.gameMode === 'epic' && state.epicSubMode === 'item_panic') {
+                            advanceItemBoxGauge('player');
+                            if (state.role !== 'local') sendData({ type: 'item_box_progress' });
+                        }
                         nextWord();
                     } else if (state.role !== 'local') {
                         sendData({ type: 'progress', typedIdx: state.typedIdx, word: state.word });
                     }
+                } else {
+                    triggerMissEffect('player-word-box');
+                    adjustScore(-2);
                 }
             }
         }
 
+        function triggerMissEffect(boxId) {
+            const el = document.getElementById(boxId);
+            if (!el) return;
+            el.classList.add('miss-shake');
+            setTimeout(() => el.classList.remove('miss-shake'), 150);
+        }
+
+        function applyPartyMissPenalty(misserIdx) {
+            if (state.partyPlayers.length <= 1) return;
+            const misser = state.partyPlayers[misserIdx];
+            if (!misser) return;
+
+            const penalty = Math.min(misser.score || 0, PARTY_MISS_PENALTY);
+            misser.score = (misser.score || 0) - penalty;
+
+            const shareGain = penalty / (state.partyPlayers.length - 1);
+            state.partyPlayers.forEach((p, idx) => {
+                if (idx !== misserIdx) {
+                    p.score = (p.score || 0) + shareGain;
+                }
+            });
+        }
+
         function adjustScore(amount) {
-            state.score = Math.min(100, Math.max(0, state.score + amount));
+            state.score = Number(Math.min(100, Math.max(0, state.score + amount)).toFixed(1));
             updateProgressBar();
             if (state.role !== 'local') sendData({ type: 'score_sync', score: state.score });
             if (state.score >= 100) triggerGameEnd('victory');
@@ -767,8 +1458,10 @@
         }
 
         function updateProgressBar() {
-            document.getElementById('player-bar').style.width = `${state.score}%`;
-            document.getElementById('enemy-bar').style.width = `${100 - state.score}%`;
+            const pBar = document.getElementById('player-bar');
+            const eBar = document.getElementById('enemy-bar');
+            if (pBar) pBar.style.width = `${state.score}%`;
+            if (eBar) eBar.style.width = `${100 - state.score}%`;
         }
 
         function nextWord() {
@@ -803,52 +1496,87 @@
             if (!p) return;
             p.word = WORD_LIST[Math.floor(Math.random() * WORD_LIST.length)];
             p.typedIdx = 0;
-            if (pIdx === 0) renderPartyPlayerWord();
+            if (pIdx === (state.isHost ? 0 : state.partyPlayers.findIndex(pl => pl.id === state.myPeerId))) {
+                renderPartyPlayerWord();
+            }
         }
 
         function renderPartyPlayerWord() {
             const display = document.getElementById('party-word-display');
             if (!display) return;
-            const p = state.partyPlayers[0];
-            if (!p) return;
+            const myIdx = state.isHost ? 0 : state.partyPlayers.findIndex(p => p.id === state.myPeerId);
+            const p = state.partyPlayers[myIdx >= 0 ? myIdx : 0];
+            if (!p || !p.word) return;
+
             display.innerHTML = [...p.word].map((c, i) => {
                 return i < p.typedIdx ? `<span class="text-sky-400">${c}</span>` : `<span class="text-white/40">${c}</span>`;
             }).join('');
         }
 
+        function renderPartyOtherPlayersUI() {
+            const myIdx = state.isHost ? 0 : state.partyPlayers.findIndex(p => p.id === state.myPeerId);
+            let uiSlot = 2;
+
+            state.partyPlayers.forEach((p, idx) => {
+                if (idx === myIdx) return;
+                const nameEl = document.getElementById(`party-p${uiSlot}-name`);
+                const shareEl = document.getElementById(`party-p${uiSlot}-share`);
+                const wordEl = document.getElementById(`party-p${uiSlot}-word`);
+
+                if (nameEl && shareEl && wordEl) {
+                    nameEl.textContent = p.name || `P${uiSlot}`;
+                    shareEl.textContent = `${(p.score || 0).toFixed(1)}%`;
+                    
+                    if (p.word) {
+                        wordEl.innerHTML = [...p.word].map((c, i) => 
+                            i < p.typedIdx ? `<span class="text-white font-bold">${c}</span>` : `<span class="text-gray-600">${c}</span>`
+                        ).join('');
+                    } else {
+                        wordEl.textContent = "----";
+                    }
+                }
+                uiSlot++;
+            });
+        }
+
         function startPartyCPs() {
+            if (!state.isHost) return;
             if (state.npcInterval) clearInterval(state.npcInterval);
-            const randomCpuSpeed = Math.floor(Math.random() * (1400 - 700 + 1)) + 700;
 
             state.npcInterval = setInterval(() => {
                 if (!state.isPlaying) return;
                 state.partyPlayers.forEach((p, idx) => {
                     if (idx === 0 || !p.isCP) return;
-                    p.typedIdx++;
-                    if (p.typedIdx >= p.word.length) {
-                        adjustPartyScore(idx, PARTY_DAMAGE_GAIN);
-                        nextPartyWord(idx);
+
+                    const cpMultiplier = p.cpMultiplier || 1.5;
+                    const isMiss = Math.random() < 0.08;
+
+                    if (isMiss) {
+                        applyPartyMissPenalty(idx);
+                    } else {
+                        p.typedIdx += Math.random() < (cpMultiplier - 1.0) ? 2 : 1;
+                        if (p.typedIdx >= p.word.length) {
+                            adjustPartyScore(idx, PARTY_DAMAGE_GAIN);
+                            nextPartyWord(idx);
+                        }
                     }
                 });
-            }, randomCpuSpeed);
+                broadcastPartyState();
+            }, 600);
         }
 
         function adjustPartyScore(winnerIdx, gain) {
-            if (state.partyPlayers.length <= 1) {
-                renderPieChart();
-                return;
-            }
+            if (state.partyPlayers.length <= 1) return;
             const stealPerPerson = gain / (state.partyPlayers.length - 1);
             let totalStolen = 0;
             state.partyPlayers.forEach((p, idx) => {
                 if (idx !== winnerIdx) {
-                    const actualSteal = Math.min(p.score, stealPerPerson);
-                    p.score -= actualSteal;
+                    const actualSteal = Math.min(p.score || 0, stealPerPerson);
+                    p.score = (p.score || 0) - actualSteal;
                     totalStolen += actualSteal;
                 }
             });
-            state.partyPlayers[winnerIdx].score += totalStolen;
-            renderPieChart();
+            state.partyPlayers[winnerIdx].score = (state.partyPlayers[winnerIdx].score || 0) + totalStolen;
         }
 
         function renderPieChart() {
@@ -859,6 +1587,8 @@
             let cumulativePercent = 0;
             let svgPaths = "";
             let legendHTML = "";
+
+            const myIdx = state.isHost ? 0 : state.partyPlayers.findIndex(p => p.id === state.myPeerId);
 
             state.partyPlayers.forEach((p, idx) => {
                 const percent = Math.max(0, p.score || (100 / state.partyPlayers.length));
@@ -872,9 +1602,11 @@
                 const pathData = [`M 16 16`, `L ${startX} ${startY}`, `A 16 16 0 ${largeArcFlag} 1 ${endX} ${endY}`, `Z`].join(' ');
                 svgPaths += `<path d="${pathData}" fill="${color}"></path>`;
 
-                if (idx === 0) {
-                    document.getElementById('party-p1-share').textContent = `${percent.toFixed(1)}%`;
-                    document.getElementById('party-p1-name').textContent = p.name;
+                if (idx === myIdx) {
+                    const myShare = document.getElementById('party-p1-share');
+                    const myName = document.getElementById('party-p1-name');
+                    if (myShare) myShare.textContent = `${percent.toFixed(1)}%`;
+                    if (myName) myName.textContent = `${p.name} (YOU)`;
                 }
 
                 legendHTML += `
@@ -897,21 +1629,55 @@
 
         function startNPC() {
             if (state.npcInterval) clearInterval(state.npcInterval);
+            let baseSpeed = 830;
+            if (state.npcDifficulty === 'easy') baseSpeed = 1160;
+            if (state.npcDifficulty === 'hard') baseSpeed = 540;
+            if (state.npcDifficulty === 'extreme') baseSpeed = 250;
+
             state.npcInterval = setInterval(() => {
                 if (!state.isPlaying) return;
-                state.enemyTypedIdx++;
-                renderEnemyWord();
-                if (state.enemyTypedIdx >= state.enemyWord.length) {
-                    adjustScore(-3);
-                    nextEnemyWord();
+                
+                const isMiss = Math.random() < 0.10;
+                if (isMiss) {
+                    adjustScore(2);
+                } else {
+                    state.enemyTypedIdx++;
+                    renderEnemyWord();
+                    if (state.enemyTypedIdx >= state.enemyWord.length) {
+                        adjustScore(-3);
+                        if (state.gameMode === 'epic' && state.epicSubMode === 'item_panic') {
+                            advanceItemBoxGauge('enemy');
+                        }
+                        nextEnemyWord();
+                    }
                 }
-            }, 1000);
+            }, baseSpeed);
+        }
+
+        function clearAllActiveTimers() {
+            state.activeTimers.forEach(id => {
+                clearInterval(id);
+                clearTimeout(id);
+            });
+            state.activeTimers = [];
+            if (state.bannerTimer) {
+                clearTimeout(state.bannerTimer);
+                state.bannerTimer = null;
+            }
         }
 
         function triggerGameEnd(res) {
             state.isPlaying = false;
             window.removeEventListener('keydown', handleKeyDown);
-            if (state.npcInterval) clearInterval(state.npcInterval);
+            if (state.npcInterval) {
+                clearInterval(state.npcInterval);
+                state.npcInterval = null;
+            }
+            if (state.gameTimer) {
+                clearInterval(state.gameTimer);
+                state.gameTimer = null;
+            }
+            clearAllActiveTimers();
 
             const t = document.getElementById('result-title');
             t.innerText = res === 'victory' ? "VICTORY" : "DEFEAT";
@@ -929,23 +1695,39 @@
         function applyNamesUI() {
             document.getElementById('label-player-name').textContent = state.playerName;
             document.getElementById('label-enemy-name').textContent = state.enemyName;
+            document.getElementById('card-player-title').textContent = state.playerName;
+            document.getElementById('card-enemy-title').textContent = state.enemyName;
         }
 
         function resetToMenu() {
             if (state.conn) { state.conn.close(); state.conn = null; }
             if (state.peer) { state.peer.destroy(); state.peer = null; }
-            if (state.partyQueueTimer) clearInterval(state.partyQueueTimer);
+            if (state.partyQueueTimer) { clearInterval(state.partyQueueTimer); state.partyQueueTimer = null; }
+            if (state.gameTimer) { clearInterval(state.gameTimer); state.gameTimer = null; }
+            if (state.npcInterval) { clearInterval(state.npcInterval); state.npcInterval = null; }
+            clearAllActiveTimers();
             state.isPlaying = false; state.isReady = false; state.enemyReady = false;
+            state.myPartyReady = false;
+            state.itemBoxGauge = 0; state.playerItem = null; state.enemyItem = null;
             sGame.classList.add('hidden'); sPartyGame.classList.add('hidden');
             resultModal.classList.add('hidden'); sRule.classList.add('hidden');
             document.getElementById('difficulty-modal').classList.add('hidden');
             document.getElementById('code-modal').classList.add('hidden');
             document.getElementById('1v1-submodal').classList.add('hidden');
+            document.getElementById('epic-submodal').classList.add('hidden');
             document.getElementById('party-submodal').classList.add('hidden');
             document.getElementById('party-role-modal').classList.add('hidden');
             document.getElementById('party-match-wait-modal').classList.add('hidden');
+            document.getElementById('epic-item-box-panel').classList.add('hidden');
+            document.getElementById('epic-center-banner').classList.add('hidden');
             document.getElementById('menu-screen').classList.remove('hidden');
             readyBtn.classList.remove('hidden'); waitingMsg.classList.add('hidden');
+            
+            const pReadyBtn = document.getElementById('party-ready-toggle-btn');
+            if (pReadyBtn) {
+                pReadyBtn.textContent = "READY (準備完了)";
+                pReadyBtn.className = "w-full py-3 bg-emerald-600 hover:bg-emerald-500 font-black rounded-xl text-sm transition-all shadow-lg shadow-emerald-500/20";
+            }
             statusText.textContent = "モードを選択してください";
         }
 
