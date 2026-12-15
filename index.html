@@ -31,6 +31,14 @@
             80% { opacity: 1; transform: scale(1) translateY(0); }
             100% { opacity: 0; transform: scale(0.95) translateY(-10px); }
         }
+        @keyframes floatDistraction {
+            0% { transform: translate(0, 0) rotate(-4deg); opacity: 0.85; }
+            50% { transform: translate(12px, -10px) rotate(4deg); opacity: 1; }
+            100% { transform: translate(-10px, 8px) rotate(-3deg); opacity: 0.85; }
+        }
+        .distraction-item {
+            animation: floatDistraction 1.4s ease-in-out infinite alternate;
+        }
     </style>
 </head>
 <body class="h-screen w-screen flex items-center justify-center overflow-hidden select-none bg-grid">
@@ -146,7 +154,6 @@
                 <div id="party-member-list" class="space-y-2 text-left text-xs font-mono"></div>
             </div>
 
-            <!-- 操作ボタン群 -->
             <div class="space-y-2 mb-4">
                 <button id="party-ready-toggle-btn" onclick="togglePartyReady()" class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 font-black rounded-xl text-sm transition-all shadow-lg shadow-emerald-500/20">
                     READY (準備完了)
@@ -231,24 +238,37 @@
         </div>
 
         <div class="w-full grid grid-cols-1 md:grid-cols-5 gap-6 items-stretch">
-            <div id="player-word-box" class="md:col-span-3 bg-gray-900/60 border-2 border-sky-500/50 rounded-2xl p-8 flex flex-col justify-between min-h-[300px]">
-                <div class="flex justify-between items-center gap-2">
+            <div id="player-word-box" class="relative overflow-hidden md:col-span-3 bg-gray-900/60 border-2 border-sky-500/50 rounded-2xl p-8 flex flex-col justify-between min-h-[300px]">
+                <!-- Distraction word 妨害レイヤー -->
+                <div id="player-distraction-layer" class="hidden absolute inset-0 pointer-events-none z-20 overflow-hidden"></div>
+                <!-- Time stopper 凍結オーバーレイ -->
+                <div id="player-frozen-overlay" class="hidden absolute inset-0 bg-cyan-950/75 backdrop-blur-[2px] z-30 flex flex-col items-center justify-center border-2 border-cyan-400 rounded-2xl">
+                    <span class="text-4xl font-black text-cyan-300 tracking-widest animate-pulse">⏸️ TIME STOPPED</span>
+                    <span class="text-xs font-mono text-cyan-200 mt-1">相手のアイテムにより行動停止中！</span>
+                </div>
+
+                <div class="flex justify-between items-center gap-2 z-10">
                     <div id="card-player-title" class="text-xs font-bold text-sky-400">PLAYER</div>
                     <div class="flex items-center gap-2">
-                        <div id="player-active-effects" class="text-[10px] font-mono text-emerald-400"></div>
+                        <div id="player-active-effects" class="text-[10px] font-mono text-emerald-400 font-bold"></div>
                         <button id="player-item-slot" onclick="usePlayerItem()" class="hidden text-xs font-mono px-2.5 py-1 rounded-lg bg-gray-950 border border-amber-500/40 text-amber-300 transition-all">ITEM: NONE</button>
                     </div>
                 </div>
-                <div id="word-display" class="text-5xl md:text-6xl font-bold font-mono text-center my-8"></div>
-                <div id="player-card-footer" class="text-[11px] text-center text-gray-500 font-mono">TYPE THE WORD ABOVE</div>
+                <div id="word-display" class="text-5xl md:text-6xl font-bold font-mono text-center my-8 z-10"></div>
+                <div id="player-card-footer" class="text-[11px] text-center text-gray-500 font-mono z-10">TYPE THE WORD ABOVE</div>
             </div>
-            <div class="md:col-span-2 bg-gray-900/40 border border-red-500/30 rounded-2xl p-6 flex flex-col justify-between min-h-[300px]">
-                <div class="flex justify-between items-center gap-2">
+
+            <div class="relative overflow-hidden md:col-span-2 bg-gray-900/40 border border-red-500/30 rounded-2xl p-6 flex flex-col justify-between min-h-[300px]">
+                <!-- 相手側の状態バッジ表示 -->
+                <div id="enemy-frozen-overlay" class="hidden absolute inset-0 bg-cyan-950/60 z-20 flex items-center justify-center">
+                    <span class="text-xl font-black text-cyan-300">⏸️ STOPPED</span>
+                </div>
+                <div class="flex justify-between items-center gap-2 z-10">
                     <div id="card-enemy-title" class="text-xs font-bold text-red-500">ENEMY</div>
                     <div id="enemy-item-slot" class="hidden text-xs font-mono px-2 py-0.5 rounded-lg bg-gray-950 border border-red-500/30 text-gray-400">ITEM: NONE</div>
                 </div>
-                <div id="enemy-word-display" class="text-3xl md:text-4xl font-bold font-mono text-center text-gray-500 my-8"></div>
-                <div class="text-[10px] text-center text-gray-600 font-mono">REAL-TIME ENEMY VIEW</div>
+                <div id="enemy-word-display" class="text-3xl md:text-4xl font-bold font-mono text-center text-gray-500 my-8 z-10"></div>
+                <div class="text-[10px] text-center text-gray-600 font-mono z-10">REAL-TIME ENEMY VIEW</div>
             </div>
         </div>
     </div>
@@ -320,15 +340,20 @@
         const PARTY_MISS_PENALTY = 3;
         const ITEM_BOX_STEP = 20;
 
-        // アイテム定義一覧
+        // 実装済みアイテム定義一覧（Auto helper と ink は没のため除外）
         const EPIC_ITEMS = [
-            { id: 'auto_helper', name: 'Auto helper', icon: '🤖', desc: '15秒間、自動でタイピングをアシストする' },
             { id: 'auto_deleter', name: 'Auto deleter', icon: '🧹', desc: '15秒間、1~4秒に1文字相手の打った文字を消す' },
-            { id: 'inversion', name: 'Inversion', icon: '🔄', desc: '40%の確率で相手と自分のバーの進捗を入れ替える' },
-            { id: 'auto_drain', name: 'Auto drain', icon: '🩸', desc: '3~10秒間、1秒ごとに少しずつ相手のバーを奪う' }
+            { id: 'inversion', name: 'Inversion', icon: '🔄', desc: '40%の確率で相手と自分のバーの進捗を入れ替える（不利時のみ使用可）' },
+            { id: 'auto_drain', name: 'Auto drain', icon: '🩸', desc: '3~10秒間、1秒ごとに少しずつ相手のバーを奪う' },
+            { id: 'distraction_word', name: 'Distraction word', icon: '👻', desc: '10秒間、相手の画面に大量のダミー単語を出現させて妨害する' },
+            { id: 'word_changer', name: 'Word changer', icon: '🔀', desc: '相手の単語を強制的に別の長い単語へ変更し進捗をリセットする' },
+            { id: 'time_stopper', name: 'Time stopper', icon: '⏸️', desc: '5秒間、相手の動きとタイマーを完全に停止させる' },
+            { id: 'reverse', name: 'Reverse', icon: '🔁', desc: '8秒間、相手の単語を後ろ（右端）から逆順に入力させる' },
+            { id: 'power_booster', name: 'Power booster', icon: '⚡', desc: '12秒間、自分の単語完了時のバー押し込み量が2倍になる' }
         ];
 
         const WORD_LIST = ["apple", "orange", "banana", "melon", "lemon", "peach", "cherry", "tomato", "potato", "carrot", "school", "teacher", "student", "class", "lesson", "pencil", "notebook", "textbook", "library", "desk", "soccer", "baseball", "tennis", "basketball", "running", "swimming", "sports", "game", "guitar", "piano"];
+        const LONG_WORD_LIST = ["basketball", "strawberry", "watermelon", "dictionary", "university", "technology", "adventure", "chocolate", "understand", "celebration"];
         const PLAYER_COLORS = ["#2563eb", "#dc2626", "#eab308", "#a3e635", "#4f46e5", "#9333ea"];
 
         let state = {
@@ -339,6 +364,15 @@
             enemyItem: null,
             activeTimers: [],
             bannerTimer: null,
+
+            // 状態異常・バフフラグ
+            playerFrozen: false,
+            enemyFrozen: false,
+            timerFrozen: false,
+            playerReversed: false,
+            enemyReversed: false,
+            playerPowerBoost: false,
+            enemyPowerBoost: false,
 
             peer: null, conn: null, role: 'host',
             myNickname: "YOU", playerName: "PLAYER", enemyName: "ENEMY",
@@ -593,13 +627,12 @@
                 state.enemyTypedIdx = data.typedIdx;
                 renderEnemyWord();
             } else if (data.type === 'score_sync') {
-                state.score = 100 - data.score;
+                state.score = Number((100 - data.score).toFixed(1));
                 updateProgressBar();
                 if (state.score >= 100) triggerGameEnd('victory');
                 else if (state.score <= 0) triggerGameEnd('defeat');
             } else if (data.type === 'inversion_sync') {
-                // 相手がInversionを成功させたとき、確実に互いの進捗を入れ替える
-                state.score = 100 - data.senderNewScore;
+                state.score = Number((100 - data.senderNewScore).toFixed(1));
                 updateProgressBar();
                 if (state.score >= 100) triggerGameEnd('victory');
                 else if (state.score <= 0) triggerGameEnd('defeat');
@@ -665,14 +698,19 @@
                 state.playerItem = itemObj;
             } else {
                 state.enemyItem = itemObj;
-                // NPCの場合は獲得から2.5〜4.5秒後に自動で使用する
                 if (state.role === 'local') {
-                    const delay = 2500 + Math.random() * 2000;
-                    const t = setTimeout(() => {
-                        if (state.isPlaying && state.enemyItem) {
-                            useEnemyNPCItem();
+                    const scheduleNpcUse = () => {
+                        if (!state.isPlaying || !state.enemyItem) return;
+                        // NPCがInversionを持っていて有利な（敵スコア50%未満＝プレイヤーが不利でない）場合は少し様子を見る
+                        if (state.enemyItem.id === 'inversion' && (100 - state.score) >= 50) {
+                            const retryT = setTimeout(scheduleNpcUse, 2000);
+                            state.activeTimers.push(retryT);
+                            return;
                         }
-                    }, delay);
+                        useEnemyNPCItem();
+                    };
+                    const delay = 2500 + Math.random() * 2000;
+                    const t = setTimeout(scheduleNpcUse, delay);
                     state.activeTimers.push(t);
                 }
             }
@@ -697,7 +735,6 @@
             inner.className = `px-8 py-4 rounded-2xl bg-gray-950/95 border-2 ${borderColor} shadow-2xl text-center max-w-md mx-4`;
             banner.classList.remove('hidden');
 
-            // アニメーション再始動
             void inner.offsetWidth;
             inner.classList.add('center-banner-anim');
 
@@ -706,45 +743,116 @@
             }, 2400);
         }
 
+        function updateActiveEffectBadges() {
+            const el = document.getElementById('player-active-effects');
+            if (!el) return;
+            const tags = [];
+            if (state.playerPowerBoost) tags.push('⚡2x BOOST');
+            if (state.playerReversed) tags.push('🔁 REVERSE中');
+            el.textContent = tags.join(' / ');
+        }
+
+        function triggerDistractionWordsOnPlayer(durationMs = 10000) {
+            const layer = document.getElementById('player-distraction-layer');
+            if (!layer) return;
+            layer.innerHTML = '';
+            layer.classList.remove('hidden');
+
+            const colors = ['text-amber-400', 'text-pink-400', 'text-emerald-400', 'text-purple-400', 'text-red-400'];
+            for (let i = 0; i < 16; i++) {
+                const span = document.createElement('span');
+                const fakeWord = WORD_LIST[Math.floor(Math.random() * WORD_LIST.length)];
+                const color = colors[i % colors.length];
+                const top = 10 + Math.random() * 75;
+                const left = 5 + Math.random() * 80;
+                const size = ['text-xl', 'text-2xl', 'text-3xl', 'text-4xl'][Math.floor(Math.random() * 4)];
+                span.className = `absolute font-mono font-black ${size} ${color} distraction-item bg-gray-950/75 px-2 py-0.5 rounded border border-white/10`;
+                span.style.top = `${top}%`;
+                span.style.left = `${left}%`;
+                span.style.animationDelay = `${(Math.random() * 0.8).toFixed(2)}s`;
+                span.textContent = fakeWord;
+                layer.appendChild(span);
+            }
+
+            const endT = setTimeout(() => {
+                layer.classList.add('hidden');
+                layer.innerHTML = '';
+            }, durationMs);
+            state.activeTimers.push(endT);
+        }
+
+        function applyPlayerFrozen(durationMs = 5000) {
+            state.playerFrozen = true;
+            state.timerFrozen = true;
+            const ov = document.getElementById('player-frozen-overlay');
+            if (ov) ov.classList.remove('hidden');
+
+            const endT = setTimeout(() => {
+                state.playerFrozen = false;
+                state.timerFrozen = false;
+                if (ov) ov.classList.add('hidden');
+            }, durationMs);
+            state.activeTimers.push(endT);
+        }
+
+        function applyEnemyFrozen(durationMs = 5000) {
+            state.enemyFrozen = true;
+            state.timerFrozen = true;
+            const ov = document.getElementById('enemy-frozen-overlay');
+            if (ov) ov.classList.remove('hidden');
+
+            const endT = setTimeout(() => {
+                state.enemyFrozen = false;
+                state.timerFrozen = false;
+                if (ov) ov.classList.add('hidden');
+            }, durationMs);
+            state.activeTimers.push(endT);
+        }
+
+        function applyPlayerReverse(durationMs = 8000) {
+            state.playerReversed = true;
+            state.typedIdx = 0;
+            renderWord();
+            updateActiveEffectBadges();
+
+            const endT = setTimeout(() => {
+                state.playerReversed = false;
+                state.typedIdx = 0;
+                renderWord();
+                updateActiveEffectBadges();
+            }, durationMs);
+            state.activeTimers.push(endT);
+        }
+
+        function applyEnemyReverse(durationMs = 8000) {
+            state.enemyReversed = true;
+            state.enemyTypedIdx = 0;
+            renderEnemyWord();
+
+            const endT = setTimeout(() => {
+                state.enemyReversed = false;
+                state.enemyTypedIdx = 0;
+                renderEnemyWord();
+            }, durationMs);
+            state.activeTimers.push(endT);
+        }
+
         // プレイヤーがアイテムを使用（クリックまたはSpaceキー）
         function usePlayerItem() {
             if (!state.isPlaying || state.gameMode !== 'epic' || !state.playerItem) return;
             const item = state.playerItem;
+
+            // Inversion: 自分が有利（スコアが50%より大きい）なときは使用をブロック
+            if (item.id === 'inversion' && state.score > 50) {
+                triggerMissEffect('player-word-box');
+                showCenterBanner('⚠️ BLOCKED!', '有利な状態（50%超）では Inversion を使用できません！', 'border-amber-400');
+                return;
+            }
+
             state.playerItem = null;
             updateItemSlotUI();
 
-            if (item.id === 'auto_helper') {
-                // Auto helper: 15秒間自動で文字を打つ
-                showCenterBanner('🤖 AUTO HELPER!', '15秒間、タイピングを自動アシスト！', 'border-sky-400');
-                if (state.role !== 'local') sendData({ type: 'item_used', itemId: 'auto_helper' });
-
-                const helperInterval = setInterval(() => {
-                    if (!state.isPlaying) {
-                        clearInterval(helperInterval);
-                        return;
-                    }
-                    if (state.word && state.typedIdx < state.word.length) {
-                        state.typedIdx++;
-                        renderWord();
-                        if (state.typedIdx >= state.word.length) {
-                            adjustScore(3);
-                            advanceItemBoxGauge('player');
-                            if (state.role !== 'local') sendData({ type: 'item_box_progress' });
-                            nextWord();
-                        } else if (state.role !== 'local') {
-                            sendData({ type: 'progress', typedIdx: state.typedIdx, word: state.word });
-                        }
-                    }
-                }, 500);
-                state.activeTimers.push(helperInterval);
-
-                const endTimeout = setTimeout(() => {
-                    clearInterval(helperInterval);
-                }, 15000);
-                state.activeTimers.push(endTimeout);
-
-            } else if (item.id === 'auto_deleter') {
-                // Auto deleter: 15秒間、1~4秒に1文字相手の打った文字を消す
+            if (item.id === 'auto_deleter') {
                 showCenterBanner('🧹 AUTO DELETER!', '15秒間、相手の入力文字をランダム消去！', 'border-purple-400');
                 if (state.role !== 'local') sendData({ type: 'item_used', itemId: 'auto_deleter' });
 
@@ -768,13 +876,10 @@
                 };
                 scheduleNextDelete();
 
-                const endTimeout = setTimeout(() => {
-                    active = false;
-                }, 15000);
+                const endTimeout = setTimeout(() => { active = false; }, 15000);
                 state.activeTimers.push(endTimeout);
 
             } else if (item.id === 'inversion') {
-                // Inversion: 40%で相手と自分のバーの進捗状況を入れ替える
                 const success = Math.random() < 0.40;
                 if (success) {
                     const invertedScore = Number((100 - state.score).toFixed(1));
@@ -795,7 +900,6 @@
                 }
 
             } else if (item.id === 'auto_drain') {
-                // Auto drain: 3~10秒間、1秒ごとにほんの少しずつランダムに相手からバーの割合を奪う
                 const durationSec = Math.floor(3 + Math.random() * 8);
                 showCenterBanner('🩸 AUTO DRAIN!', `${durationSec}秒間、相手からバー割合を吸収！`, 'border-rose-500');
                 if (state.role !== 'local') sendData({ type: 'item_used', itemId: 'auto_drain', durationSec });
@@ -809,11 +913,48 @@
                     elapsed++;
                     const stealAmount = Number((0.6 + Math.random() * 1.1).toFixed(1));
                     adjustScore(stealAmount);
-                    if (elapsed >= durationSec) {
-                        clearInterval(drainInterval);
-                    }
+                    if (elapsed >= durationSec) clearInterval(drainInterval);
                 }, 1000);
                 state.activeTimers.push(drainInterval);
+
+            } else if (item.id === 'distraction_word') {
+                showCenterBanner('👻 DISTRACTION WORD!', '10秒間、相手の視界にダミー単語をばら撒きます！', 'border-amber-400');
+                if (state.role !== 'local') sendData({ type: 'item_used', itemId: 'distraction_word' });
+
+            } else if (item.id === 'word_changer') {
+                showCenterBanner('🔀 WORD CHANGER!', '相手の単語を長い単語へ強制変更しました！', 'border-indigo-400');
+                if (state.role === 'local') {
+                    state.enemyWord = LONG_WORD_LIST[Math.floor(Math.random() * LONG_WORD_LIST.length)];
+                    state.enemyTypedIdx = 0;
+                    renderEnemyWord();
+                } else {
+                    sendData({ type: 'item_used', itemId: 'word_changer' });
+                }
+
+            } else if (item.id === 'time_stopper') {
+                showCenterBanner('⏸️ TIME STOPPER!', '5秒間、相手の動きとタイマーを停止！', 'border-cyan-400');
+                applyEnemyFrozen(5000);
+                if (state.role !== 'local') sendData({ type: 'item_used', itemId: 'time_stopper' });
+
+            } else if (item.id === 'reverse') {
+                showCenterBanner('🔁 REVERSE!', '8秒間、相手の入力を逆順に反転！', 'border-pink-400');
+                if (state.role === 'local') {
+                    applyEnemyReverse(8000);
+                } else {
+                    sendData({ type: 'item_used', itemId: 'reverse' });
+                }
+
+            } else if (item.id === 'power_booster') {
+                showCenterBanner('⚡ POWER BOOSTER!', '12秒間、単語完了時のバー押し込み量が2倍！', 'border-yellow-400');
+                state.playerPowerBoost = true;
+                updateActiveEffectBadges();
+                if (state.role !== 'local') sendData({ type: 'item_used', itemId: 'power_booster' });
+
+                const endT = setTimeout(() => {
+                    state.playerPowerBoost = false;
+                    updateActiveEffectBadges();
+                }, 12000);
+                state.activeTimers.push(endT);
             }
         }
 
@@ -822,9 +963,7 @@
             state.enemyItem = null;
             updateItemSlotUI();
 
-            if (data.itemId === 'auto_helper') {
-                showCenterBanner(`⚠️ ${state.enemyName}: AUTO HELPER`, '相手が15秒間自動アシストを発動！', 'border-red-500');
-            } else if (data.itemId === 'auto_deleter') {
+            if (data.itemId === 'auto_deleter') {
                 showCenterBanner(`⚠️ ${state.enemyName}: AUTO DELETER`, '15秒間、あなたの入力文字が消去されます！', 'border-red-500');
             } else if (data.itemId === 'inversion') {
                 if (data.success) {
@@ -834,6 +973,23 @@
                 }
             } else if (data.itemId === 'auto_drain') {
                 showCenterBanner(`🩸 ${state.enemyName}: AUTO DRAIN`, `${data.durationSec}秒間、バーの割合が吸い取られます！`, 'border-red-500');
+            } else if (data.itemId === 'distraction_word') {
+                showCenterBanner(`👻 ${state.enemyName}: DISTRACTION WORD`, '10秒間、ダミー単語で視界が妨害されます！', 'border-red-500');
+                triggerDistractionWordsOnPlayer(10000);
+            } else if (data.itemId === 'word_changer') {
+                showCenterBanner(`🔀 ${state.enemyName}: WORD CHANGER`, '単語が強制的に長い単語へ変更されました！', 'border-red-500');
+                state.word = LONG_WORD_LIST[Math.floor(Math.random() * LONG_WORD_LIST.length)];
+                state.typedIdx = 0;
+                renderWord();
+                sendData({ type: 'progress', typedIdx: 0, word: state.word });
+            } else if (data.itemId === 'time_stopper') {
+                showCenterBanner(`⏸️ ${state.enemyName}: TIME STOPPER`, '5秒間、あなたの行動が停止されます！', 'border-cyan-400');
+                applyPlayerFrozen(5000);
+            } else if (data.itemId === 'reverse') {
+                showCenterBanner(`🔁 ${state.enemyName}: REVERSE`, '8秒間、単語を後ろから逆順に入力してください！', 'border-pink-500');
+                applyPlayerReverse(8000);
+            } else if (data.itemId === 'power_booster') {
+                showCenterBanner(`⚡ ${state.enemyName}: POWER BOOSTER`, '相手が12秒間パワー2倍状態になりました！', 'border-red-500');
             }
         }
 
@@ -841,29 +997,16 @@
         function useEnemyNPCItem() {
             if (!state.isPlaying || !state.enemyItem) return;
             const item = state.enemyItem;
+
+            // NPCも自分が有利（相手スコア50%未満）なときはInversionを使わない
+            if (item.id === 'inversion' && (100 - state.score) >= 50) {
+                return;
+            }
+
             state.enemyItem = null;
             updateItemSlotUI();
 
-            if (item.id === 'auto_helper') {
-                showCenterBanner(`⚠️ ${state.enemyName}: AUTO HELPER`, '相手が15秒間自動アシストを発動！', 'border-red-500');
-                const helperInterval = setInterval(() => {
-                    if (!state.isPlaying) {
-                        clearInterval(helperInterval);
-                        return;
-                    }
-                    state.enemyTypedIdx++;
-                    renderEnemyWord();
-                    if (state.enemyTypedIdx >= state.enemyWord.length) {
-                        adjustScore(-3);
-                        advanceItemBoxGauge('enemy');
-                        nextEnemyWord();
-                    }
-                }, 550);
-                state.activeTimers.push(helperInterval);
-                const endT = setTimeout(() => clearInterval(helperInterval), 15000);
-                state.activeTimers.push(endT);
-
-            } else if (item.id === 'auto_deleter') {
+            if (item.id === 'auto_deleter') {
                 showCenterBanner(`⚠️ ${state.enemyName}: AUTO DELETER`, '15秒間、あなたの入力文字が消去されます！', 'border-red-500');
                 let active = true;
                 const scheduleDelete = () => {
@@ -907,11 +1050,34 @@
                     }
                     elapsed++;
                     const stealAmount = Number((0.6 + Math.random() * 1.1).toFixed(1));
-                    // 相手(NPC)がプレイヤーから奪うので、プレイヤーのスコアを減らす
                     adjustScore(-stealAmount);
                     if (elapsed >= durationSec) clearInterval(drainInterval);
                 }, 1000);
                 state.activeTimers.push(drainInterval);
+
+            } else if (item.id === 'distraction_word') {
+                showCenterBanner(`👻 ${state.enemyName}: DISTRACTION WORD`, '10秒間、ダミー単語で視界が妨害されます！', 'border-red-500');
+                triggerDistractionWordsOnPlayer(10000);
+
+            } else if (item.id === 'word_changer') {
+                showCenterBanner(`🔀 ${state.enemyName}: WORD CHANGER`, '単語が強制的に長い単語へ変更されました！', 'border-red-500');
+                state.word = LONG_WORD_LIST[Math.floor(Math.random() * LONG_WORD_LIST.length)];
+                state.typedIdx = 0;
+                renderWord();
+
+            } else if (item.id === 'time_stopper') {
+                showCenterBanner(`⏸️ ${state.enemyName}: TIME STOPPER`, '5秒間、あなたの行動が停止されます！', 'border-cyan-400');
+                applyPlayerFrozen(5000);
+
+            } else if (item.id === 'reverse') {
+                showCenterBanner(`🔁 ${state.enemyName}: REVERSE`, '8秒間、単語を後ろから逆順に入力してください！', 'border-pink-500');
+                applyPlayerReverse(8000);
+
+            } else if (item.id === 'power_booster') {
+                showCenterBanner(`⚡ ${state.enemyName}: POWER BOOSTER`, '相手が12秒間パワー2倍状態になりました！', 'border-red-500');
+                state.enemyPowerBoost = true;
+                const endT = setTimeout(() => { state.enemyPowerBoost = false; }, 12000);
+                state.activeTimers.push(endT);
             }
         }
 
@@ -1285,6 +1451,18 @@
             clearAllActiveTimers();
             if (state.npcInterval) clearInterval(state.npcInterval);
 
+            state.playerFrozen = false;
+            state.enemyFrozen = false;
+            state.timerFrozen = false;
+            state.playerReversed = false;
+            state.enemyReversed = false;
+            state.playerPowerBoost = false;
+            state.enemyPowerBoost = false;
+            document.getElementById('player-frozen-overlay').classList.add('hidden');
+            document.getElementById('enemy-frozen-overlay').classList.add('hidden');
+            document.getElementById('player-distraction-layer').classList.add('hidden');
+            updateActiveEffectBadges();
+
             state.isPlaying = true;
             state.score = 50;
 
@@ -1323,7 +1501,7 @@
 
             if (state.gameTimer) clearInterval(state.gameTimer);
             state.gameTimer = setInterval(() => {
-                if (!state.isPlaying) return;
+                if (!state.isPlaying || state.timerFrozen) return;
                 state.gameTimeLeft--;
                 updateTimerDisplay();
 
@@ -1367,6 +1545,7 @@
                 return;
             }
 
+            if (state.playerFrozen) return;
             if (e.key.length !== 1 || !/[a-zA-Z]/.test(e.key)) return;
 
             if (state.gameMode === 'party') {
@@ -1404,13 +1583,16 @@
                     }
                 }
             } else {
-                const targetChar = state.word[state.typedIdx].toLowerCase();
+                const activeWord = state.playerReversed ? [...state.word].reverse().join('') : state.word;
+                const targetChar = activeWord[state.typedIdx].toLowerCase();
+
                 if (e.key.toLowerCase() === targetChar) {
                     state.typedIdx++;
                     renderWord();
 
                     if (state.typedIdx >= state.word.length) {
-                        adjustScore(3);
+                        const gain = state.playerPowerBoost ? 6 : 3;
+                        adjustScore(gain);
                         if (state.gameMode === 'epic' && state.epicSubMode === 'item_panic') {
                             advanceItemBoxGauge('player');
                             if (state.role !== 'local') sendData({ type: 'item_box_progress' });
@@ -1479,14 +1661,18 @@
 
         function renderWord() {
             if(!wordDisplay) return;
-            wordDisplay.innerHTML = [...state.word].map((c, i) => {
-                return i < state.typedIdx ? `<span class="text-sky-400">${c}</span>` : `<span class="text-white/40">${c}</span>`;
+            const displayWord = state.playerReversed ? [...state.word].reverse().join('') : state.word;
+            wordDisplay.innerHTML = [...displayWord].map((c, i) => {
+                return i < state.typedIdx
+                    ? `<span class="${state.playerReversed ? 'text-pink-400' : 'text-sky-400'}">${c}</span>`
+                    : `<span class="text-white/40">${c}</span>`;
             }).join('');
         }
 
         function renderEnemyWord() {
             if(!enemyWordDisplay) return;
-            enemyWordDisplay.innerHTML = [...state.enemyWord].map((c, i) => {
+            const displayWord = state.enemyReversed ? [...state.enemyWord].reverse().join('') : state.enemyWord;
+            enemyWordDisplay.innerHTML = [...displayWord].map((c, i) => {
                 return i < state.enemyTypedIdx ? `<span class="text-red-500">${c}</span>` : `<span class="text-white/20">${c}</span>`;
             }).join('');
         }
@@ -1635,7 +1821,7 @@
             if (state.npcDifficulty === 'extreme') baseSpeed = 250;
 
             state.npcInterval = setInterval(() => {
-                if (!state.isPlaying) return;
+                if (!state.isPlaying || state.enemyFrozen) return;
                 
                 const isMiss = Math.random() < 0.10;
                 if (isMiss) {
@@ -1644,7 +1830,8 @@
                     state.enemyTypedIdx++;
                     renderEnemyWord();
                     if (state.enemyTypedIdx >= state.enemyWord.length) {
-                        adjustScore(-3);
+                        const enemyGain = state.enemyPowerBoost ? -6 : -3;
+                        adjustScore(enemyGain);
                         if (state.gameMode === 'epic' && state.epicSubMode === 'item_panic') {
                             advanceItemBoxGauge('enemy');
                         }
@@ -1709,6 +1896,10 @@
             state.isPlaying = false; state.isReady = false; state.enemyReady = false;
             state.myPartyReady = false;
             state.itemBoxGauge = 0; state.playerItem = null; state.enemyItem = null;
+            state.playerFrozen = false; state.enemyFrozen = false; state.timerFrozen = false;
+            state.playerReversed = false; state.enemyReversed = false;
+            state.playerPowerBoost = false; state.enemyPowerBoost = false;
+
             sGame.classList.add('hidden'); sPartyGame.classList.add('hidden');
             resultModal.classList.add('hidden'); sRule.classList.add('hidden');
             document.getElementById('difficulty-modal').classList.add('hidden');
@@ -1720,6 +1911,9 @@
             document.getElementById('party-match-wait-modal').classList.add('hidden');
             document.getElementById('epic-item-box-panel').classList.add('hidden');
             document.getElementById('epic-center-banner').classList.add('hidden');
+            document.getElementById('player-frozen-overlay').classList.add('hidden');
+            document.getElementById('enemy-frozen-overlay').classList.add('hidden');
+            document.getElementById('player-distraction-layer').classList.add('hidden');
             document.getElementById('menu-screen').classList.remove('hidden');
             readyBtn.classList.remove('hidden'); waitingMsg.classList.add('hidden');
             
